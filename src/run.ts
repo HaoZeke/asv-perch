@@ -12,6 +12,8 @@ import { renderComment, renderCompareManyComment } from './render'
 
 type ComparisonMode = 'compare' | 'compare-many'
 
+export type CommentMode = 'comment' | 'artifact'
+
 export interface BaselineConfig {
   label?: string
   file?: string
@@ -62,6 +64,7 @@ interface ResolvedInputs {
   runnerInfo: string
   dashboardUrl: string
   envDiff: boolean
+  commentMode: CommentMode
   postComment: boolean
   uploadCommentArtifact: boolean
   commentArtifactName: string
@@ -83,11 +86,35 @@ export function parseBoolInput(raw: string, defaultValue: boolean): boolean {
   return defaultValue
 }
 
+/**
+ * `comment` (default) posts a pull request comment.
+ * `artifact` writes the markdown for upload-artifact and skips the GitHub API.
+ */
+export function parseCommentMode(raw: string): CommentMode {
+  const v = raw.trim().toLowerCase()
+  if (!v || v === 'comment') {
+    return 'comment'
+  }
+  if (v === 'artifact') {
+    return 'artifact'
+  }
+  throw new Error(`comment-mode must be "comment" or "artifact" (got "${raw}")`)
+}
+
 // Step 1: Resolve inputs
 export function resolveInputs(): ResolvedInputs {
-  const postComment = parseBoolInput(getInput('post-comment') || '', true)
-  const uploadCommentArtifact = parseBoolInput(getInput('upload-comment-artifact') || '', false)
-  const autoDraftOnRegression = getInput('auto-draft-on-regression') === 'true'
+  const commentMode = parseCommentMode(getInput('comment-mode') || '')
+  const artifactMode = commentMode === 'artifact'
+  // Artifact mode is tokenless: never post, never auto-draft, always write the file.
+  const postComment = artifactMode
+    ? false
+    : parseBoolInput(getInput('post-comment') || '', true)
+  const uploadCommentArtifact = artifactMode
+    ? true
+    : parseBoolInput(getInput('upload-comment-artifact') || '', false)
+  const autoDraftOnRegression = artifactMode
+    ? false
+    : getInput('auto-draft-on-regression') === 'true'
   // Token required when posting comments or converting PR to draft
   const tokenRequired = postComment || autoDraftOnRegression
   const token = getInput('github-token', { required: tokenRequired }) || ''
@@ -253,6 +280,7 @@ export function resolveInputs(): ResolvedInputs {
     dashboardUrl: getInput('dashboard-url') || '',
     // Pure-TS JSON parse of result files -- cheap; default on when result files exist
     envDiff: parseBoolInput(getInput('env-diff') || '', true),
+    commentMode,
     postComment,
     uploadCommentArtifact,
     commentArtifactName: getInput('comment-artifact-name') || 'asv-perch-comment',
@@ -644,7 +672,10 @@ export async function run(): Promise<void> {
   try {
     // Step 1
     const inputs = resolveInputs()
-    const octokit = inputs.token ? getOctokit(inputs.token) : null
+    // Artifact mode never touches the GitHub API, even if a default token is present.
+    const octokit = inputs.commentMode === 'artifact' || !inputs.token
+      ? null
+      : getOctokit(inputs.token)
     const { owner, repo } = context.repo
 
     // Execute benchmark commands if any configs have setup/runPrefix/sha or benchmark-command
@@ -839,8 +870,11 @@ export async function run(): Promise<void> {
       writeCommentBodyFile(inputs.commentArtifactPath, commentBody)
       setOutput('comment-body-path', inputs.commentArtifactPath)
       setOutput('comment-artifact-name', inputs.commentArtifactName)
+      const handoff = inputs.commentMode === 'artifact'
+        ? 'comment-mode=artifact'
+        : 'upload-comment-artifact'
       info(
-        `upload-comment-artifact: wrote ${inputs.commentArtifactPath}. `
+        `${handoff}: wrote ${inputs.commentArtifactPath}. `
         + `Add actions/upload-artifact with name "${inputs.commentArtifactName}" `
         + 'and that path (or use comment-body-path output).',
       )

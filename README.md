@@ -176,9 +176,9 @@ For pure Python projects with `run-prefix` only (no build step):
 <tbody>
 <tr>
 <td class="org-left"><code>github-token</code></td>
-<td class="org-left">yes</td>
+<td class="org-left">conditional</td>
 <td class="org-left"><code>${{ github.token }}</code></td>
-<td class="org-left">GitHub token for API access</td>
+<td class="org-left">Token for comments and auto-draft. Not required for <code>comment-mode: artifact</code></td>
 </tr>
 
 <tr>
@@ -315,10 +315,17 @@ For pure Python projects with `run-prefix` only (no build step):
 </tr>
 
 <tr>
+<td class="org-left"><code>comment-mode</code></td>
+<td class="org-left">no</td>
+<td class="org-left"><code>comment</code></td>
+<td class="org-left"><code>comment</code> posts a PR comment (needs a token). <code>artifact</code> writes markdown, sets <code>comment-body-path</code>, and does not call the GitHub API</td>
+</tr>
+
+<tr>
 <td class="org-left"><code>post-comment</code></td>
 <td class="org-left">no</td>
 <td class="org-left"><code>true</code></td>
-<td class="org-left">Post/update PR comment (<code>false</code> for token-less artifact mode)</td>
+<td class="org-left">Post/update PR comment. Ignored when <code>comment-mode</code> is <code>artifact</code></td>
 </tr>
 
 <tr>
@@ -360,19 +367,67 @@ Minimal compare + comment:
         results-path: results/
         metadata-file: results/metadata.txt
 
-Token-less body for fork-safe hand-off (no `pull-requests: write` on this job):
+Token-less artifact mode (`comment-mode: artifact`) writes the comparison
+markdown and does not need a token. The `pull_request` job uploads it with
+`actions/upload-artifact@v7.0.2`; a `workflow_run` job with
+`pull-requests: write` downloads it with `actions/download-artifact@v8.0.2`
+and posts the comment. `post-comment` / `upload-comment-artifact` still work
+when `comment-mode` stays `comment`.
 
-    - uses: HaoZeke/asv-perch@v1
-      id: perch
-      with:
-        post-comment: false
-        upload-comment-artifact: true
-        results-path: results/
-        metadata-file: results/metadata.txt
-    - uses: actions/upload-artifact@v4
-      with:
-        name: ${{ steps.perch.outputs.comment-artifact-name }}
-        path: ${{ steps.perch.outputs.comment-body-path }}
+    # .github/workflows/asv-perch-compare.yml
+    name: ASV Perch compare
+    on:
+      pull_request:
+    permissions:
+      contents: read
+      actions: write
+    jobs:
+      compare:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: HaoZeke/asv-perch@v1
+            id: perch
+            with:
+              comment-mode: artifact
+              github-token: ''
+              results-path: results/
+              metadata-file: results/metadata.txt
+          - uses: actions/upload-artifact@v7.0.2
+            with:
+              name: ${{ steps.perch.outputs.comment-artifact-name }}
+              path: ${{ steps.perch.outputs.comment-body-path }}
+
+    # .github/workflows/asv-perch-comment.yml
+    name: ASV Perch comment
+    on:
+      workflow_run:
+        workflows: ["ASV Perch compare"]
+        types: [completed]
+    permissions:
+      actions: read
+      pull-requests: write
+      issues: write
+    jobs:
+      comment:
+        if: >-
+          github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.conclusion == 'success'
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/download-artifact@v8.0.2
+            with:
+              name: asv-perch-comment
+              path: asv-perch-comment
+              run-id: ${{ github.event.workflow_run.id }}
+              github-token: ${{ secrets.GITHUB_TOKEN }}
+          - name: Post comparison comment
+            env:
+              GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+            run: |
+              pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls" --paginate \
+                --jq ".[] | select(.head.sha==\"${HEAD_SHA}\") | .number" | head -n 1)"
+              gh pr comment "$pr" --body-file asv-perch-comment/asv-perch-comment.md
 
 CI recipe context for ASV itself: [asv#1448](https://github.com/airspeed-velocity/asv/issues/1448),
 [asv#796](https://github.com/airspeed-velocity/asv/issues/796). Full
@@ -435,7 +490,7 @@ full comparison](https://asv-perch.rgoswami.me/explanation/why_this_action.html)
 
 <tr>
 <td class="org-left"><code>comment-body-path</code></td>
-<td class="org-left">Path to markdown when <code>upload-comment-artifact</code> is true</td>
+<td class="org-left">Path to markdown when <code>comment-mode</code> is <code>artifact</code> or <code>upload-comment-artifact</code> is true</td>
 </tr>
 
 <tr>

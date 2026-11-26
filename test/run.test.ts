@@ -9,6 +9,7 @@ import {
   parseBoolInput,
   readComparisonTextFile,
   resolveInputs,
+  run,
   writeCommentBodyFile,
 } from '../src/run'
 import { parseCompareMany, parseComparison } from '../src/parse'
@@ -580,5 +581,61 @@ describe('writeCommentBodyFile', () => {
     writeCommentBodyFile(path, '## Benchmark Results\nhello')
     expect(fs.readFileSync(path, 'utf-8')).toContain('## Benchmark Results')
     fs.unlinkSync(path)
+  })
+})
+
+describe('comment-mode artifact', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it('writes markdown, sets the path output, and does not call octokit without a token', async () => {
+    const fs = await import('node:fs')
+    const core = await import('@actions/core')
+    const github = await import('@actions/github')
+    const outPath = join(__dirname, 'fixtures', '_tmp_artifact_comment.md')
+    fs.rmSync(outPath, { force: true })
+    await mockInputs({
+      'comment-mode': 'artifact',
+      'github-token': '',
+      'comparison-text-file': join(__dirname, 'fixtures', 'comparison.txt'),
+      'comment-artifact-path': outPath,
+      'env-diff': 'false',
+    })
+    await run()
+    const body = fs.readFileSync(outPath, 'utf-8')
+    expect(body).toContain('<!-- asv-benchmark-result -->')
+    expect(body).toContain('time_values')
+    const setOutput = core.setOutput as ReturnType<typeof vi.fn>
+    expect(setOutput).toHaveBeenCalledWith('comment-body-path', outPath)
+    expect(setOutput).toHaveBeenCalledWith('comment-artifact-name', 'asv-perch-comment')
+    const getOctokit = github.getOctokit as ReturnType<typeof vi.fn>
+    expect(getOctokit).not.toHaveBeenCalled()
+    fs.rmSync(outPath, { force: true })
+  })
+
+  it('does not require a token and forces the artifact hand-off', async () => {
+    await mockInputs({
+      'comment-mode': 'artifact',
+      'github-token': '',
+      'comparison-text-file': '/tmp/comparison.txt',
+    })
+    const result = resolveInputs()
+    expect(result.commentMode).toBe('artifact')
+    expect(result.postComment).toBe(false)
+    expect(result.uploadCommentArtifact).toBe(true)
+    expect(result.autoDraftOnRegression).toBe(false)
+    expect(result.token).toBe('')
+    const core = await import('@actions/core')
+    const getInput = core.getInput as ReturnType<typeof vi.fn>
+    expect(getInput).toHaveBeenCalledWith('github-token', { required: false })
+  })
+
+  it('rejects an unknown comment-mode', async () => {
+    await mockInputs({
+      'comment-mode': 'gist',
+      'comparison-text-file': '/tmp/comparison.txt',
+    })
+    expect(() => resolveInputs()).toThrow(/comment-mode/)
   })
 })

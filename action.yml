@@ -8,8 +8,8 @@ inputs:
   github-token:
     description: >-
       GitHub token for API access (posting PR comments, auto-draft).
-      Not required when post-comment is false and auto-draft-on-regression
-      is false (token-less artifact-only mode).
+      Not required when comment-mode is artifact, or when post-comment is
+      false and auto-draft-on-regression is false.
     required: false
     default: ${{ github.token }}
   results-path:
@@ -157,11 +157,23 @@ inputs:
       feature. Cheap JSON parse; default true. Set false to skip.
     required: false
     default: 'true'
+  comment-mode:
+    description: >-
+      How to deliver the comparison. `comment` (default) posts or updates a
+      pull request comment and requires github-token. `artifact` writes the
+      markdown to comment-artifact-path, sets comment-body-path and
+      comment-artifact-name, and does not call the GitHub API (no token).
+      Upload that file with actions/upload-artifact; a workflow_run job with
+      pull-requests: write downloads it and posts the comment. This mode
+      ignores post-comment and auto-draft-on-regression.
+    required: false
+    default: comment
   post-comment:
     description: >-
       When true (default), create or update a PR comment with the comparison.
-      Set false for token-less workflows that only need the markdown body
-      (pair with upload-comment-artifact).
+      Ignored when comment-mode is artifact. Set false for token-less
+      workflows that only need the markdown body (pair with
+      upload-comment-artifact).
     required: false
     default: 'true'
   upload-comment-artifact:
@@ -194,10 +206,12 @@ outputs:
     description: Number of the associated pull request
   comment-body-path:
     description: >-
-      Path to the written comment markdown when upload-comment-artifact is true
+      Path to the written comment markdown when comment-mode is artifact
+      or upload-comment-artifact is true
   comment-artifact-name:
     description: >-
-      Name of the uploaded artifact when upload-comment-artifact is true
+      Artifact name to pass to actions/upload-artifact when comment-mode is
+      artifact or upload-comment-artifact is true
 
 branding:
   icon: bar-chart-2
