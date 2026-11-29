@@ -3,19 +3,19 @@ A GitHub Action that posts asv benchmark comparisons as pull request comments, w
 
 # Table of Contents
 
-1.  [About](#orga6b751b)
-2.  [Quick Start (Two-Way)](#org0ea12e4)
-3.  [Quick Start (Multi-Way)](#org4ff1e12)
-4.  [Quick Start (Full Pipeline &#x2013; Single Job)](#org48c083b)
-5.  [Essential Inputs](#org04bd128)
-6.  [Using with GitHub Actions](#orge9de173)
-7.  [Why This Action](#orgedb9160)
-    1.  [Outputs](#org0d2b461)
-8.  [Development](#org58b8b26)
-9.  [License](#org9fcb389)
+1.  [About](#orge6ddd55)
+2.  [Quick Start (Two-Way)](#org97d7499)
+3.  [Quick Start (Multi-Way)](#org11c3190)
+4.  [Quick Start (Full Pipeline &#x2013; Single Job)](#org0e1a229)
+5.  [Essential Inputs](#orgd418851)
+6.  [Using with GitHub Actions](#orgbe7370e)
+7.  [Why This Action](#org760bc40)
+    1.  [Outputs](#org8eade0c)
+8.  [Development](#org435cd52)
+9.  [License](#org476eed6)
 
 
-<a id="orga6b751b"></a>
+<a id="orge6ddd55"></a>
 
 # About
 
@@ -63,7 +63,7 @@ runners, or whatever you need.
 Pair with [asv-tachyon](https://github.com/HaoZeke/asv_tachyon) for the local/published dashboard (Overview · Compare · Inventory) and [asv-spyglass](https://github.com/airspeed-velocity/asv_spyglass) for the CLI that powers both.
 
 
-<a id="org0ea12e4"></a>
+<a id="org97d7499"></a>
 
 # Quick Start (Two-Way)
 
@@ -74,7 +74,7 @@ Pair with [asv-tachyon](https://github.com/HaoZeke/asv_tachyon) for the local/pu
         metadata-file: results/metadata.txt
 
 
-<a id="org4ff1e12"></a>
+<a id="org11c3190"></a>
 
 # Quick Start (Multi-Way)
 
@@ -88,7 +88,7 @@ Pair with [asv-tachyon](https://github.com/HaoZeke/asv_tachyon) for the local/pu
         contender-labels: 'optimized, debug'
 
 
-<a id="org48c083b"></a>
+<a id="org0e1a229"></a>
 
 # Quick Start (Full Pipeline &#x2013; Single Job)
 
@@ -149,7 +149,7 @@ For pure Python projects with `run-prefix` only (no build step):
             run-prefix: pixi run -e bench
 
 
-<a id="org04bd128"></a>
+<a id="orgd418851"></a>
 
 # Essential Inputs
 
@@ -355,7 +355,7 @@ See [full documentation](https://asv-perch.rgoswami.me) for all
 inputs, outputs, and configuration details.
 
 
-<a id="orge9de173"></a>
+<a id="orgbe7370e"></a>
 
 # Using with GitHub Actions
 
@@ -434,7 +434,7 @@ CI recipe context for ASV itself: [asv#1448](https://github.com/airspeed-velocit
 workflow patterns: [Using with GitHub Actions](https://asv-perch.rgoswami.me/howto/github_actions.html).
 
 
-<a id="orgedb9160"></a>
+<a id="org760bc40"></a>
 
 # Why This Action
 
@@ -449,7 +449,7 @@ See [the
 full comparison](https://asv-perch.rgoswami.me/explanation/why_this_action.html) with CodSpeed, benchmark-action, and inline scripts.
 
 
-<a id="org0d2b461"></a>
+<a id="org8eade0c"></a>
 
 ## Outputs
 
@@ -501,7 +501,7 @@ full comparison](https://asv-perch.rgoswami.me/explanation/why_this_action.html)
 </table>
 
 
-<a id="org58b8b26"></a>
+<a id="org435cd52"></a>
 
 # Development
 
@@ -514,7 +514,7 @@ Built with [bun](https://bun.sh) and TypeScript.
     bun run typecheck  # tsc --noEmit
 
 
-<a id="org9fcb389"></a>
+<a id="org476eed6"></a>
 
 # License
 
