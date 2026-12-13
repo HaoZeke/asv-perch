@@ -81,3 +81,5 @@ html_sidebars = {
         "sidebars/edit-this-page.html",
     ],
 }
+
+html_extra_path = ["robots.txt", "llms.txt"]
