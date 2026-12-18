@@ -1,3 +1,0 @@
-Add ``comment-mode: artifact``. The action writes the comparison markdown
-to a file, exposes that path as ``comment-body-path``, and does not call
-the GitHub API.

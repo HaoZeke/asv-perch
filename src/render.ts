@@ -1,5 +1,5 @@
-import type { BenchmarkRow, CompareManyRow, ParsedCompareMany, ParsedComparison } from './parse'
-import { shortenBenchmark } from './parse'
+import type { BenchmarkRow, CompareJsonDocument, CompareJsonRecord, CompareManyRow, ParsedCompareMany, ParsedComparison } from './parse'
+import { compareJsonBenchmarkLabel, formatRatioInterval, resolvableChangeLine, selectComparison, shortenBenchmark } from './parse'
 
 export interface ContenderMeta {
   label: string
@@ -14,6 +14,8 @@ export interface RenderOptions {
   dashboardUrl?: string
   commentMarker: string
   regressionThreshold: number
+  /** When true, a JSON `slower` verdict sets regression-detected below the ratio threshold. */
+  regressionOnVerdict?: boolean
   rawOutputLabel?: string
   contenderMeta?: ContenderMeta[]
   /** Optional "## Environment inventory" markdown section (env-diff). */
@@ -76,7 +78,7 @@ function renderBenchmarkTable(rows: BenchmarkRow[], includeEmoji: boolean): stri
     lines.push('|---|--:|--:|--:|')
     for (const row of rows) {
       const name = `\`${shortenBenchmark(row.benchmark)}\``
-      lines.push(`| ${name} | ${row.before} | ${row.after} | ~${row.ratio}x |`)
+      lines.push(`| ${name} | ${row.before} | ${row.after} | ${row.ratio}x |`)
     }
   }
 
@@ -96,6 +98,9 @@ function renderSummaryTable(parsed: ParsedComparison): string {
   }
   if (parsed.unchanged.length > 0) {
     lines.push(`| :white_circle: Unchanged | ${parsed.unchanged.length} |`)
+  }
+  if (parsed.unknown.length > 0) {
+    lines.push(`| :question: Significance unknown | ${parsed.unknown.length} |`)
   }
   if (parsed.incomparable.length > 0) {
     lines.push(`| :grey_question: Incomparable | ${parsed.incomparable.length} |`)
@@ -117,8 +122,13 @@ function renderAlert(parsed: ParsedComparison): string {
   if (impCount > 0) {
     return `> [!TIP]\n> **${impCount} benchmark(s) improved**`
   }
+  if (parsed.unknown.length > 0) {
+    return `> [!NOTE]\n> **Significance is unknown** for ${parsed.unknown.length} benchmark(s)`
+  }
   return `> [!NOTE]\n> **All benchmarks unchanged**`
 }
+
+export const SIGNIFICANCE_UNKNOWN_LINE = 'This table has no ratio interval, so significance is unknown.'
 
 export function renderComment(parsed: ParsedComparison, rawOutput: string, opts: RenderOptions): string {
   const parts: string[] = []
@@ -127,6 +137,10 @@ export function renderComment(parsed: ParsedComparison, rawOutput: string, opts:
   parts.push('## Benchmark Results')
   parts.push('')
   parts.push(renderAlert(parsed))
+  if (parsed.unknown.length > 0) {
+    parts.push('')
+    parts.push(SIGNIFICANCE_UNKNOWN_LINE)
+  }
   parts.push('')
   parts.push(renderSummaryTable(parsed))
 
@@ -152,6 +166,13 @@ export function renderComment(parsed: ParsedComparison, rawOutput: string, opts:
     parts.push('### Failed')
     parts.push('')
     parts.push(renderBenchmarkTable(parsed.failed, true))
+  }
+
+  if (parsed.unknown.length > 0) {
+    parts.push('')
+    parts.push('### Significance unknown')
+    parts.push('')
+    parts.push(renderBenchmarkTable(parsed.unknown, false))
   }
 
   // Incomparable section
@@ -286,6 +307,10 @@ function renderCompareManyAlert(parsed: ParsedCompareMany): string {
   if (totalImproved > 0) {
     return `> [!TIP]\n> **${totalImproved} improvement(s) detected across contenders**`
   }
+  const totalUnknown = parsed.summaryPerContender.reduce((sum, s) => sum + s.unknown, 0)
+  if (totalUnknown > 0) {
+    return `> [!NOTE]\n> **Significance is unknown** for ${totalUnknown} contender result(s)`
+  }
   return `> [!NOTE]\n> **All benchmarks unchanged across contenders**`
 }
 
@@ -294,13 +319,13 @@ function renderCompareManySummary(parsed: ParsedCompareMany): string {
 
   const headerCols = ['| | Contender']
   const sepCols = ['|---', '---']
-  const metrics = [':red_circle: Regressed', ':green_circle: Improved', ':white_circle: Unchanged']
+  const metrics = [':red_circle: Regressed', ':green_circle: Improved', ':white_circle: Unchanged', ':question: Unknown']
 
   lines.push(`${headerCols.join(' | ')} | ${metrics.join(' | ')} |`)
-  lines.push(`${sepCols.join('|')}|---:|---:|---:|`)
+  lines.push(`${sepCols.join('|')}|---:|---:|---:|---:|`)
 
   for (const s of parsed.summaryPerContender) {
-    lines.push(`| | ${s.label} | ${s.regressed} | ${s.improved} | ${s.unchanged} |`)
+    lines.push(`| | ${s.label} | ${s.regressed} | ${s.improved} | ${s.unchanged} | ${s.unknown} |`)
   }
 
   return lines.join('\n')
@@ -313,12 +338,21 @@ export function renderCompareManyComment(parsed: ParsedCompareMany, rawOutput: s
   parts.push('## Benchmark Results (Multi-Way Comparison)')
   parts.push('')
   parts.push(renderCompareManyAlert(parsed))
+  const unknownCount = parsed.summaryPerContender.reduce((sum, s) => sum + s.unknown, 0)
+  if (unknownCount > 0) {
+    parts.push('')
+    parts.push(SIGNIFICANCE_UNKNOWN_LINE)
+  }
   parts.push('')
   parts.push(renderCompareManySummary(parsed))
 
   // Separate changed from unchanged rows
   const changedRows = parsed.rows.filter((row) =>
     row.contenders.some((c) => c.change === 'regressed' || c.change === 'improved' || c.change === 'failed'),
+  )
+  const unknownRows = parsed.rows.filter((row) =>
+    !changedRows.includes(row)
+    && row.contenders.some((c) => c.change === 'unknown'),
   )
   const unchangedRows = parsed.rows.filter((row) =>
     row.contenders.every((c) => c.change === 'unchanged' || c.change === 'incomparable'),
@@ -330,6 +364,13 @@ export function renderCompareManyComment(parsed: ParsedCompareMany, rawOutput: s
     parts.push('### Changed Benchmarks')
     parts.push('')
     parts.push(renderCompareManyTable(changedRows, parsed.contenderLabels))
+  }
+
+  if (unknownRows.length > 0) {
+    parts.push('')
+    parts.push('### Significance unknown')
+    parts.push('')
+    parts.push(renderCompareManyTable(unknownRows, parsed.contenderLabels))
   }
 
   // Unchanged collapsible
@@ -387,4 +428,188 @@ export function renderCompareManyComment(parsed: ParsedCompareMany, rawOutput: s
   parts.push('</details>')
 
   return parts.join('\n')
+}
+
+function jsonGroups(doc: CompareJsonDocument): Record<CompareJsonRecord['verdict'], CompareJsonRecord[]> {
+  return {
+    slower: doc.records.filter((record) => record.verdict === 'slower'),
+    faster: doc.records.filter((record) => record.verdict === 'faster'),
+    unchanged: doc.records.filter((record) => record.verdict === 'unchanged'),
+    failed: doc.records.filter((record) => record.verdict === 'failed'),
+  }
+}
+
+function formatRounds(rounds: number | null): string {
+  if (rounds === null || !Number.isFinite(rounds)) {
+    return 'n/a'
+  }
+  return String(rounds)
+}
+
+function formatRatioCell(record: CompareJsonRecord): string {
+  if (record.ratioCi) {
+    return formatRatioInterval(record.ratioCi)
+  }
+  if (record.ratio === null) {
+    return 'n/a'
+  }
+  return record.ratio.toFixed(2)
+}
+
+function renderJsonSummary(groups: ReturnType<typeof jsonGroups>): string {
+  const lines = ['| | Count |', '|---|---:|']
+  if (groups.slower.length > 0) {
+    lines.push(`| :red_circle: Slower | ${groups.slower.length} |`)
+  }
+  if (groups.faster.length > 0) {
+    lines.push(`| :green_circle: Faster | ${groups.faster.length} |`)
+  }
+  if (groups.unchanged.length > 0) {
+    lines.push(`| :white_circle: Unchanged | ${groups.unchanged.length} |`)
+  }
+  if (groups.failed.length > 0) {
+    lines.push(`| :warning: Failed | ${groups.failed.length} |`)
+  }
+  return lines.join('\n')
+}
+
+function renderJsonAlert(groups: ReturnType<typeof jsonGroups>): string {
+  if (groups.slower.length > 0) {
+    return `> [!WARNING]\n> **${groups.slower.length} benchmark(s) slower**`
+  }
+  if (groups.faster.length > 0) {
+    return `> [!TIP]\n> **${groups.faster.length} benchmark(s) faster**`
+  }
+  return `> [!NOTE]\n> **All benchmarks unchanged**`
+}
+
+function renderJsonTable(rows: CompareJsonRecord[], showEnv: boolean, includeEmoji: boolean): string {
+  if (rows.length === 0) {
+    return ''
+  }
+  const lines: string[] = []
+  if (includeEmoji) {
+    lines.push('| | Benchmark | Verdict | Ratio (95% CI) | Rounds | A/A |')
+    lines.push('|---|---|---|--:|--:|--:|')
+  } else {
+    lines.push('| Benchmark | Verdict | Ratio (95% CI) | Rounds | A/A |')
+    lines.push('|---|---|--:|--:|--:|')
+  }
+  for (const row of rows) {
+    const label = compareJsonBenchmarkLabel(row, showEnv)
+    const unit = row.before.unit
+    const withUnit = unit && unit !== 'seconds' && unit === row.after.unit
+      ? `${label} (${unit})`
+      : label
+    const name = `\`${withUnit}\``
+    const ratio = formatRatioCell(row)
+    const rounds = formatRounds(row.rounds)
+    const band = formatRatioInterval(row.aaBand)
+    if (includeEmoji) {
+      const emoji = row.verdict === 'slower'
+        ? ':red_circle:'
+        : row.verdict === 'faster'
+          ? ':green_circle:'
+          : ':warning:'
+      lines.push(`| ${emoji} | ${name} | ${row.verdict} | ${ratio} | ${rounds} | ${band} |`)
+    } else {
+      lines.push(`| ${name} | ${row.verdict} | ${ratio} | ${rounds} | ${band} |`)
+    }
+  }
+  return lines.join('\n')
+}
+
+export function renderCompareJsonComment(
+  doc: CompareJsonDocument,
+  rawOutput: string,
+  opts: RenderOptions,
+): string {
+  const groups = jsonGroups(doc)
+  const envs = new Set(doc.records.map((record) => `${record.machine}/${record.environment}`))
+  const showEnv = envs.size > 1
+  const parts: string[] = []
+
+  parts.push(opts.commentMarker)
+  parts.push('## Benchmark Results')
+  parts.push('')
+  parts.push(renderJsonAlert(groups))
+  parts.push('')
+  parts.push(resolvableChangeLine(doc.records))
+
+  if (doc.records.length > 0) {
+    parts.push('')
+    parts.push(renderJsonSummary(groups))
+  }
+
+  if (groups.slower.length > 0) {
+    parts.push('')
+    parts.push('### Slower')
+    parts.push('')
+    parts.push(renderJsonTable(groups.slower, showEnv, true))
+  }
+  if (groups.faster.length > 0) {
+    parts.push('')
+    parts.push('### Faster')
+    parts.push('')
+    parts.push(renderJsonTable(groups.faster, showEnv, true))
+  }
+  if (groups.failed.length > 0) {
+    parts.push('')
+    parts.push('### Failed')
+    parts.push('')
+    parts.push(renderJsonTable(groups.failed, showEnv, true))
+  }
+  if (groups.unchanged.length > 0) {
+    parts.push('')
+    parts.push('<details>')
+    parts.push(`<summary>${groups.unchanged.length} unchanged benchmark(s)</summary>`)
+    parts.push('')
+    parts.push(renderJsonTable(groups.unchanged, showEnv, false))
+    parts.push('')
+    parts.push('</details>')
+  }
+
+  if (opts.envDiffSection) {
+    parts.push('')
+    parts.push(opts.envDiffSection.trim())
+  }
+
+  parts.push('')
+  parts.push('<details>')
+  parts.push('<summary>Details</summary>')
+  parts.push('')
+  const baseSha = opts.baseSha || doc.before.commit
+  const prSha = opts.prSha || doc.after.commit
+  if (baseSha) {
+    parts.push(`- **Base:** \`${baseSha.slice(0, 8)}\``)
+  }
+  if (prSha) {
+    parts.push(`- **Head:** \`${prSha.slice(0, 8)}\``)
+  }
+  parts.push(`- **Runner:** \`${opts.runnerInfo}\``)
+  if (opts.dashboardUrl) {
+    parts.push(`- **Dashboard:** [View full results](${opts.dashboardUrl})`)
+  }
+  parts.push('')
+  parts.push('</details>')
+
+  parts.push('')
+  parts.push('<details>')
+  parts.push('<summary>Raw asv compare output</summary>')
+  parts.push('')
+  parts.push('```')
+  parts.push(rawOutput.trim())
+  parts.push('```')
+  parts.push('')
+  parts.push('</details>')
+
+  return parts.join('\n')
+}
+
+export function renderTwoWayComment(raw: string, opts: RenderOptions): string {
+  const selected = selectComparison(raw, opts.regressionThreshold)
+  if (selected.kind === 'json') {
+    return renderCompareJsonComment(selected.doc, raw, opts)
+  }
+  return renderComment(selected.parsed, raw, opts)
 }

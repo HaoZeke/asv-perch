@@ -1,14 +1,16 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
-import { getInput, info, setFailed, setOutput, warning } from '@actions/core'
+import { getInput, info, notice, setFailed, setOutput, warning } from '@actions/core'
 import { exec, getExecOutput } from '@actions/exec'
 import { context, getOctokit } from '@actions/github'
 import { create as createGlob } from '@actions/glob'
 import yaml from 'js-yaml'
 import { envDiffSectionFromPaths } from './inventory'
-import { parseCompareMany, parseComparison } from './parse'
-import { renderComment, renderCompareManyComment } from './render'
+import { helpSupportsCompareJson, helpSupportsCompareLatex, jsonCriticalRegression, parseCompareMany, selectComparison } from './parse'
+import type { ParsedComparison } from './parse'
+import type { RenderOptions } from './render'
+import { renderCompareJsonComment, renderCompareManyComment, renderTwoWayComment } from './render'
 
 type ComparisonMode = 'compare' | 'compare-many'
 
@@ -56,6 +58,9 @@ interface ResolvedInputs {
   preservePaths: string[]
   asvSpyglassArgs: string[]
   regressionThreshold: number
+  regressionOnVerdict: boolean
+  latexTable: boolean
+  latexTablePath: string
   autoDraftOnRegression: boolean
   commentMarker: string
   labelBefore: string
@@ -271,11 +276,14 @@ export function resolveInputs(): ResolvedInputs {
     preservePaths,
     asvSpyglassArgs,
     regressionThreshold: Number.parseFloat(getInput('regression-threshold') || '10'),
+    regressionOnVerdict: parseBoolInput(getInput('regression-on-verdict') || '', false),
+    latexTable: parseBoolInput(getInput('latex-table') || '', false),
+    latexTablePath: getInput('latex-table-path') || 'asv-compare.tex',
     autoDraftOnRegression,
     commentMarker: getInput('comment-marker') || '<!-- asv-benchmark-result -->',
     labelBefore: getInput('label-before') || baselineConfig?.label || 'main',
     labelAfter: getInput('label-after') || contenderConfigs[0]?.label || 'pr',
-    asvSpyglassRef: getInput('asv-spyglass-ref') || 'main',
+    asvSpyglassRef: getInput('asv-spyglass-ref') || 'v0.3.1',
     runnerInfo: getInput('runner-info') || 'ubuntu-latest',
     dashboardUrl: getInput('dashboard-url') || '',
     // Pure-TS JSON parse of result files -- cheap; default on when result files exist
@@ -311,6 +319,28 @@ export function maybeBuildEnvDiffSection(
   }
 }
 
+/** One environment section per contender. Compare-many must not stop at the first. */
+export function buildEnvDiffSections(
+  enabled: boolean,
+  baselinePath: string | undefined,
+  contenderPaths: Array<string | undefined>,
+): string | undefined {
+  if (!enabled || !baselinePath) {
+    return undefined
+  }
+  const parts: string[] = []
+  for (const path of contenderPaths) {
+    if (!path) {
+      continue
+    }
+    const section = maybeBuildEnvDiffSection(true, baselinePath, path)
+    if (section) {
+      parts.push(section)
+    }
+  }
+  return parts.length > 0 ? parts.join('\n\n') : undefined
+}
+
 /** Write comment body to a file for artifact upload / workflow hand-off. */
 export function writeCommentBodyFile(path: string, body: string): void {
   const dir = dirname(path)
@@ -321,38 +351,93 @@ export function writeCommentBodyFile(path: string, body: string): void {
   info(`Wrote comment body to ${path}`)
 }
 
-// Step 2: Find result files by SHA prefix
+/**
+ * asv names the interleaved base' environment `{env}~aa`. That file shares
+ * the base commit's hash prefix with the real result, and it is not the
+ * baseline measurement.
+ */
+export function isAaEnvironmentResult(filePath: string): boolean {
+  const basename = filePath.split('/').pop() || ''
+  return basename.includes('~aa.json')
+}
+
+/**
+ * Pick the result file for a commit. When the A/A copy and the real result
+ * both match the hash prefix, keep the real result. Several machines still
+ * resolve to the last primary match, as before.
+ */
+export function selectResultFile(files: string[], sha: string): string {
+  const prefix = sha.slice(0, 8)
+  if (!prefix) {
+    return ''
+  }
+  const matches = files.filter((filePath) => {
+    const basename = filePath.split('/').pop() || ''
+    return basename.startsWith(prefix)
+  })
+  const primary = matches.filter((filePath) => !isAaEnvironmentResult(filePath))
+  const pool = primary.length > 0 ? primary : matches
+  return pool.length > 0 ? pool[pool.length - 1] : ''
+}
+
+function commitHashInFile(file: string): string | null {
+  try {
+    const data = JSON.parse(readFileSync(file, 'utf-8')) as { commit_hash?: unknown }
+    if (typeof data.commit_hash === 'string' && /^[0-9a-f]+$/i.test(data.commit_hash)) {
+      return data.commit_hash.toLowerCase()
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+/** Result files whose ``commit_hash`` starts with ``sha``. Filename prefixes are not used. */
+export async function resultFilesForCommit(resultsPath: string, sha: string): Promise<string[]> {
+  const want = sha.toLowerCase()
+  if (!/^[0-9a-f]+$/.test(want)) {
+    throw new Error(`Not a commit SHA: ${sha}`)
+  }
+  const globber = await createGlob(`${resultsPath}/**/*.json`)
+  const allFiles = await globber.glob()
+  const matches: { file: string, commit: string }[] = []
+  for (const f of allFiles) {
+    const basename = f.split('/').pop() || ''
+    if (basename === 'machine.json' || basename === 'benchmarks.json') {
+      continue
+    }
+    const commit = commitHashInFile(f)
+    if (commit && commit.startsWith(want)) {
+      matches.push({ file: f, commit })
+    }
+  }
+  const primaryCommits = new Set(
+    matches.filter((match) => !isAaEnvironmentResult(match.file)).map((match) => match.commit),
+  )
+  const pool = matches.filter((match) => {
+    if (!isAaEnvironmentResult(match.file)) {
+      return true
+    }
+    return !primaryCommits.has(match.commit)
+  })
+  const commits = [...new Set(pool.map((match) => match.commit))]
+  if (commits.length === 0) {
+    throw new Error(`No result file found for commit ${sha} in ${resultsPath}`)
+  }
+  if (commits.length > 1) {
+    throw new Error(`Commit prefix ${sha} matches multiple commits: ${commits.join(', ')}`)
+  }
+  return pool.map((match) => match.file).sort()
+}
+
+// Step 2: Find result files by the commit hash stored in the JSON.
 export async function findResultFiles(
   resultsPath: string,
   baseSha: string,
   prSha: string,
 ): Promise<{ baseFile: string, prFile: string }> {
-  const basePrefix = baseSha.slice(0, 8)
-  const prPrefix = prSha.slice(0, 8)
-
-  const globber = await createGlob(`${resultsPath}/**/*.json`)
-  const allFiles = await globber.glob()
-
-  let baseFile = ''
-  let prFile = ''
-
-  for (const f of allFiles) {
-    const basename = f.split('/').pop() || ''
-    if (basename.startsWith(basePrefix)) {
-      baseFile = f
-    }
-    if (basename.startsWith(prPrefix)) {
-      prFile = f
-    }
-  }
-
-  if (!baseFile) {
-    throw new Error(`No result file found for base SHA prefix ${basePrefix} in ${resultsPath}`)
-  }
-  if (!prFile) {
-    throw new Error(`No result file found for PR SHA prefix ${prPrefix} in ${resultsPath}`)
-  }
-
+  const baseFile = await findResultFileByPrefix(resultsPath, baseSha)
+  const prFile = await findResultFileByPrefix(resultsPath, prSha)
   info(`Base result: ${baseFile}`)
   info(`PR result: ${prFile}`)
   return { baseFile, prFile }
@@ -401,23 +486,17 @@ export async function runComparison(
   return result.stdout
 }
 
-// Find a result file by SHA prefix
+// Find one result file for a commit. Several environments for the same
+// commit are deterministic: the lexicographically first path is used.
 export async function findResultFileByPrefix(
   resultsPath: string,
   sha: string,
 ): Promise<string> {
-  const prefix = sha.slice(0, 8)
-  const globber = await createGlob(`${resultsPath}/**/*.json`)
-  const allFiles = await globber.glob()
-
-  for (const f of allFiles) {
-    const basename = f.split('/').pop() || ''
-    if (basename.startsWith(prefix)) {
-      return f
-    }
+  const files = await resultFilesForCommit(resultsPath, sha)
+  if (files.length > 1) {
+    warning(`Commit ${sha} has ${files.length} result files; using ${files[0]}`)
   }
-
-  throw new Error(`No result file found for SHA prefix ${prefix} in ${resultsPath}`)
+  return files[0]
 }
 
 // Step 3b: Run asv-spyglass compare-many
@@ -509,7 +588,7 @@ export function buildCheckoutCommand(
 }
 
 // Execute benchmark commands for all entries that have setup/run-prefix/sha.
-// Baseline runs first, then contenders run in parallel.
+// Baseline runs first, then contenders run one after another.
 export async function executeBenchmarks(
   baselineConfig: BaselineConfig | null,
   contenderConfigs: ContenderConfig[],
@@ -518,6 +597,11 @@ export async function executeBenchmarks(
   preservePaths: string[] = [],
 ): Promise<void> {
   const template = benchmarkCommand || DEFAULT_BENCHMARK_COMMAND
+  if (/(?:^|\s)(?:--quick|-q)(?:\s|$)/.test(template)) {
+    // asv compare needs several samples per side before Mann-Whitney can
+    // reach p < 0.002; --quick (-q) records one, so only the ratio is compared.
+    warning('benchmark-command uses --quick: one sample per benchmark, so differences are not tested for significance')
+  }
 
   // Run init command once (e.g. asv machine --yes)
   if (initCommand) {
@@ -546,18 +630,16 @@ export async function executeBenchmarks(
     await exec('bash', ['-c', cmd])
   }
 
-  // Run contender benchmarks in parallel
-  const contenderTasks = contenderConfigs
-    .filter((c) => c.sha && (c.setup || c.runPrefix || benchmarkCommand || preservePaths.length > 0))
-    .map(async (contender) => {
-      const { setup, runPrefix } = withCheckout(contender.sha!, contender.setup, contender.runPrefix)
-      const cmd = buildBenchmarkShellCommand(setup, runPrefix, contender.sha!, template)
-      info(`Running benchmark for "${contender.label}": ${cmd}`)
-      await exec('bash', ['-c', cmd])
-    })
-
-  if (contenderTasks.length > 0) {
-    await Promise.all(contenderTasks)
+  // Run contenders one after another. Concurrent timing runs on one
+  // runner perturb each other.
+  for (const contender of contenderConfigs) {
+    if (!contender.sha || !(contender.setup || contender.runPrefix || benchmarkCommand || preservePaths.length > 0)) {
+      continue
+    }
+    const { setup, runPrefix } = withCheckout(contender.sha, contender.setup, contender.runPrefix)
+    const cmd = buildBenchmarkShellCommand(setup, runPrefix, contender.sha, template)
+    info(`Running benchmark for "${contender.label}": ${cmd}`)
+    await exec('bash', ['-c', cmd])
   }
 }
 
@@ -572,10 +654,122 @@ export function readComparisonTextFile(path: string): string {
 
 // Step 5: Detect critical regression
 export function detectRegression(
-  parsed: ReturnType<typeof parseComparison>,
+  parsed: ParsedComparison,
   threshold: number,
 ): boolean {
   return parsed.regressed.some((r) => r.ratioNum >= threshold)
+}
+
+export function interpretComparison(
+  raw: string,
+  threshold: number,
+  opts: RenderOptions,
+): { body: string, hasRegression: boolean } {
+  const selected = selectComparison(raw, threshold)
+  if (selected.kind === 'json') {
+    return {
+      body: renderCompareJsonComment(selected.doc, raw, opts),
+      hasRegression: jsonCriticalRegression(selected.doc, threshold, opts.regressionOnVerdict === true),
+    }
+  }
+  return {
+    body: renderTwoWayComment(raw, opts),
+    hasRegression: detectRegression(selected.parsed, threshold),
+  }
+}
+
+/**
+ * Run `asv compare --format json` when this asv advertises schema_version 1.
+ * Returns null when the installed asv is older or the command fails, so the
+ * caller can scrape the markdown table instead.
+ */
+export async function readAsvCompareJson(baseSha: string, prSha: string): Promise<string | null> {
+  if (!baseSha || !prSha) {
+    return null
+  }
+  let help
+  try {
+    help = await getExecOutput('asv', ['compare', '--help'], {
+      silent: true,
+      ignoreReturnCode: true,
+    })
+  } catch {
+    info('asv compare is not available; using markdown output')
+    return null
+  }
+  const helpText = `${help.stdout}\n${help.stderr}`
+  if (help.exitCode !== 0 || !helpSupportsCompareJson(helpText)) {
+    info('asv compare has no JSON format; using markdown output')
+    return null
+  }
+  let result
+  try {
+    result = await getExecOutput('asv', ['compare', baseSha, prSha, '--format', 'json'], {
+      silent: true,
+      ignoreReturnCode: true,
+    })
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    warning(`asv compare --format json failed (${msg}); falling back to markdown`)
+    return null
+  }
+  if (result.exitCode !== 0) {
+    warning('asv compare --format json failed; falling back to markdown')
+    return null
+  }
+  try {
+    if (selectComparison(result.stdout).kind !== 'json') {
+      warning('asv compare --format json did not return schema_version 1; falling back to markdown')
+      return null
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    warning(`${msg}; falling back to markdown`)
+    return null
+  }
+  return result.stdout
+}
+
+/**
+ * Run `asv compare --format latex` when this asv advertises it.
+ * Returns null, after a notice, on asv 0.6.6 and on any failed compare.
+ */
+export async function readAsvCompareLatex(baseSha: string, prSha: string): Promise<string | null> {
+  if (!baseSha || !prSha) {
+    notice('latex-table skipped: base and head SHAs are required')
+    return null
+  }
+  let help
+  try {
+    help = await getExecOutput('asv', ['compare', '--help'], {
+      silent: true,
+      ignoreReturnCode: true,
+    })
+  } catch {
+    notice('latex-table skipped: asv compare is not available')
+    return null
+  }
+  const helpText = `${help.stdout}\n${help.stderr}`
+  if (help.exitCode !== 0 || !helpSupportsCompareLatex(helpText)) {
+    notice('latex-table skipped: this asv compare has no --format=latex')
+    return null
+  }
+  let result
+  try {
+    result = await getExecOutput('asv', ['compare', baseSha, prSha, '--format', 'latex'], {
+      silent: true,
+      ignoreReturnCode: true,
+    })
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    notice(`latex-table skipped: asv compare --format latex failed (${msg})`)
+    return null
+  }
+  if (result.exitCode !== 0 || !result.stdout.includes('\\begin{tabular}')) {
+    notice('latex-table skipped: asv compare --format latex did not write a table')
+    return null
+  }
+  return result.stdout
 }
 
 // Step 7: Find PR by SHA
@@ -724,7 +918,7 @@ export async function run(): Promise<void> {
       )
 
       if (inputs.comparisonMode === 'compare-many') {
-        const parsed = parseCompareMany(rawOutput)
+        const parsed = parseCompareMany(rawOutput, inputs.regressionThreshold)
         hasRegression = parsed.summaryPerContender.some((s) => s.regressed > 0)
         commentBody = renderCompareManyComment(parsed, rawOutput, {
           baseSha: inputs.baselineSha || inputs.baseSha,
@@ -733,21 +927,23 @@ export async function run(): Promise<void> {
           dashboardUrl: inputs.dashboardUrl || undefined,
           commentMarker: inputs.commentMarker,
           regressionThreshold: inputs.regressionThreshold,
+          regressionOnVerdict: inputs.regressionOnVerdict,
           contenderMeta,
           envDiffSection,
         })
       } else {
-        const parsed = parseComparison(rawOutput)
-        hasRegression = detectRegression(parsed, inputs.regressionThreshold)
-        commentBody = renderComment(parsed, rawOutput, {
+        const interpreted = interpretComparison(rawOutput, inputs.regressionThreshold, {
           baseSha: inputs.baseSha,
           prSha: inputs.prSha,
           runnerInfo: inputs.runnerInfo,
           dashboardUrl: inputs.dashboardUrl || undefined,
           commentMarker: inputs.commentMarker,
           regressionThreshold: inputs.regressionThreshold,
+          regressionOnVerdict: inputs.regressionOnVerdict,
           envDiffSection,
         })
+        hasRegression = interpreted.hasRegression
+        commentBody = interpreted.body
       }
     } else if (inputs.comparisonMode === 'compare-many') {
       // compare-many mode: resolve files (direct paths or SHA-based lookup)
@@ -788,13 +984,13 @@ export async function run(): Promise<void> {
       )
       setOutput('comparison', rawOutput)
 
-      const envDiffSection = maybeBuildEnvDiffSection(
+      const envDiffSection = buildEnvDiffSections(
         inputs.envDiff,
         envDiffBaseFile,
-        envDiffContenderFile,
+        resolvedContenderFiles,
       )
 
-      const parsed = parseCompareMany(rawOutput)
+      const parsed = parseCompareMany(rawOutput, inputs.regressionThreshold)
       hasRegression = parsed.summaryPerContender.some((s) => s.regressed > 0)
       commentBody = renderCompareManyComment(parsed, rawOutput, {
         baseSha: inputs.baselineSha,
@@ -803,63 +999,105 @@ export async function run(): Promise<void> {
         dashboardUrl: inputs.dashboardUrl || undefined,
         commentMarker: inputs.commentMarker,
         regressionThreshold: inputs.regressionThreshold,
+        regressionOnVerdict: inputs.regressionOnVerdict,
         contenderMeta,
         envDiffSection,
       })
     } else {
-      // Standard compare mode: resolve files (direct paths or SHA-based lookup)
-      let resolvedBaseFile: string
-      let resolvedPrFile: string
-
-      if (inputs.baseFile && inputs.prFile) {
-        resolvedBaseFile = inputs.baseFile
-        resolvedPrFile = inputs.prFile
-        info(`Base result (direct): ${resolvedBaseFile}`)
-        info(`PR result (direct): ${resolvedPrFile}`)
+      // Prefer asv compare JSON when this asv knows schema_version 1.
+      // Older asv falls through to the markdown table.
+      const jsonOutput = await readAsvCompareJson(inputs.baseSha, inputs.prSha)
+      let envDiffSection: string | undefined
+      if (jsonOutput) {
+        info('Using asv compare --format json')
+        rawOutput = jsonOutput
+        if (inputs.envDiff && ((inputs.baseFile && inputs.prFile) || inputs.resultsPath)) {
+          try {
+            const files = (inputs.baseFile && inputs.prFile)
+              ? { baseFile: inputs.baseFile, prFile: inputs.prFile }
+              : await findResultFiles(inputs.resultsPath, inputs.baseSha, inputs.prSha)
+            envDiffBaseFile = files.baseFile
+            envDiffContenderFile = files.prFile
+            envDiffSection = maybeBuildEnvDiffSection(
+              inputs.envDiff,
+              envDiffBaseFile,
+              envDiffContenderFile,
+            )
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err)
+            warning(`env-diff skipped: ${msg}`)
+          }
+        }
       } else {
-        const found = await findResultFiles(
+        let resolvedBaseFile: string
+        let resolvedPrFile: string
+
+        if (inputs.baseFile && inputs.prFile) {
+          resolvedBaseFile = inputs.baseFile
+          resolvedPrFile = inputs.prFile
+          info(`Base result (direct): ${resolvedBaseFile}`)
+          info(`PR result (direct): ${resolvedPrFile}`)
+        } else {
+          const found = await findResultFiles(
+            inputs.resultsPath,
+            inputs.baseSha,
+            inputs.prSha,
+          )
+          resolvedBaseFile = found.baseFile
+          resolvedPrFile = found.prFile
+        }
+
+        envDiffBaseFile = resolvedBaseFile
+        envDiffContenderFile = resolvedPrFile
+
+        rawOutput = await runComparison(
+          resolvedBaseFile,
+          resolvedPrFile,
           inputs.resultsPath,
-          inputs.baseSha,
-          inputs.prSha,
+          inputs.labelBefore,
+          inputs.labelAfter,
+          inputs.asvSpyglassRef,
+          inputs.asvSpyglassArgs,
         )
-        resolvedBaseFile = found.baseFile
-        resolvedPrFile = found.prFile
+        envDiffSection = maybeBuildEnvDiffSection(
+          inputs.envDiff,
+          envDiffBaseFile,
+          envDiffContenderFile,
+        )
       }
-
-      envDiffBaseFile = resolvedBaseFile
-      envDiffContenderFile = resolvedPrFile
-
-      rawOutput = await runComparison(
-        resolvedBaseFile,
-        resolvedPrFile,
-        inputs.resultsPath,
-        inputs.labelBefore,
-        inputs.labelAfter,
-        inputs.asvSpyglassRef,
-        inputs.asvSpyglassArgs,
-      )
       setOutput('comparison', rawOutput)
 
-      const envDiffSection = maybeBuildEnvDiffSection(
-        inputs.envDiff,
-        envDiffBaseFile,
-        envDiffContenderFile,
-      )
-
-      const parsed = parseComparison(rawOutput)
-      hasRegression = detectRegression(parsed, inputs.regressionThreshold)
-      commentBody = renderComment(parsed, rawOutput, {
+      const interpreted = interpretComparison(rawOutput, inputs.regressionThreshold, {
         baseSha: inputs.baseSha,
         prSha: inputs.prSha,
         runnerInfo: inputs.runnerInfo,
         dashboardUrl: inputs.dashboardUrl || undefined,
         commentMarker: inputs.commentMarker,
         regressionThreshold: inputs.regressionThreshold,
+        regressionOnVerdict: inputs.regressionOnVerdict,
         envDiffSection,
       })
+      hasRegression = interpreted.hasRegression
+      commentBody = interpreted.body
     }
 
     setOutput('regression-detected', hasRegression.toString())
+
+    if (inputs.latexTable) {
+      const tex = await readAsvCompareLatex(inputs.baseSha, inputs.prSha)
+      if (tex) {
+        writeCommentBodyFile(inputs.latexTablePath, tex)
+        setOutput('latex-table-path', inputs.latexTablePath)
+        info(
+          `latex-table: wrote ${inputs.latexTablePath}. `
+          + 'Upload that path with actions/upload-artifact.',
+        )
+      } else {
+        setOutput('latex-table-path', '')
+      }
+    } else {
+      setOutput('latex-table-path', '')
+    }
 
     // Always write job summary when possible
     writeSummary(commentBody)

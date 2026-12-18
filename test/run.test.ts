@@ -1,15 +1,23 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import yaml from 'js-yaml'
 import {
   buildBenchmarkShellCommand,
   buildCheckoutCommand,
+  buildEnvDiffSections,
   detectRegression,
+  executeBenchmarks,
+  findResultFileByPrefix,
   maybeBuildEnvDiffSection,
   parseBoolInput,
+  readAsvCompareJson,
+  readAsvCompareLatex,
   readComparisonTextFile,
   resolveInputs,
+  resultFilesForCommit,
   run,
+  selectResultFile,
   writeCommentBodyFile,
 } from '../src/run'
 import { parseCompareMany, parseComparison } from '../src/parse'
@@ -20,6 +28,7 @@ vi.mock('@actions/core', () => ({
   setOutput: vi.fn(),
   setFailed: vi.fn(),
   info: vi.fn(),
+  notice: vi.fn(),
   warning: vi.fn(),
   summary: { addRaw: vi.fn().mockReturnThis(), write: vi.fn() },
 }))
@@ -522,6 +531,9 @@ describe('env-diff / comment delivery inputs', () => {
     const result = resolveInputs()
     expect(result.envDiff).toBe(true)
     expect(result.postComment).toBe(true)
+    expect(result.regressionOnVerdict).toBe(false)
+    expect(result.latexTable).toBe(false)
+    expect(result.latexTablePath).toBe('asv-compare.tex')
     expect(result.uploadCommentArtifact).toBe(false)
   })
 
@@ -531,6 +543,9 @@ describe('env-diff / comment delivery inputs', () => {
       'env-diff': 'false',
       'post-comment': 'false',
       'upload-comment-artifact': 'true',
+      'regression-on-verdict': 'true',
+      'latex-table': 'true',
+      'latex-table-path': 'out/compare.tex',
       'comment-artifact-name': 'bench-md',
       'comment-artifact-path': 'out/comment.md',
     })
@@ -538,6 +553,9 @@ describe('env-diff / comment delivery inputs', () => {
     expect(result.envDiff).toBe(false)
     expect(result.postComment).toBe(false)
     expect(result.uploadCommentArtifact).toBe(true)
+    expect(result.regressionOnVerdict).toBe(true)
+    expect(result.latexTable).toBe(true)
+    expect(result.latexTablePath).toBe('out/compare.tex')
     expect(result.commentArtifactName).toBe('bench-md')
     expect(result.commentArtifactPath).toBe('out/comment.md')
   })
@@ -571,6 +589,116 @@ describe('maybeBuildEnvDiffSection', () => {
     expect(section).toBeDefined()
     expect(section).toContain('## Environment inventory')
     expect(section).toContain('numpy')
+  })
+})
+
+describe('selectResultFile', () => {
+  const sha = '2bd67fb24b18483faa6a393370cb511a0e91897d'
+  const primary = '/results/ci/2bd67fb2-virtualenv-py3.12.json'
+  const aaCopy = '/results/ci/2bd67fb2-virtualenv-py3.12~aa.json'
+  const head = '/results/ci/08d496fd-virtualenv-py3.12.json'
+
+  it('keeps the real result when an A/A copy shares the hash prefix', () => {
+    expect(selectResultFile([primary, aaCopy, head], sha)).toBe(primary)
+    expect(selectResultFile([aaCopy, primary], sha)).toBe(primary)
+  })
+
+  it('uses the A/A copy only when it is the only match', () => {
+    expect(selectResultFile([aaCopy, head], sha)).toBe(aaCopy)
+  })
+
+  it('returns empty when nothing matches', () => {
+    expect(selectResultFile([head], sha)).toBe('')
+    expect(selectResultFile([primary], '')).toBe('')
+  })
+})
+
+describe('readAsvCompareJson', () => {
+  it('returns schema_version 1 when asv advertises json', async () => {
+    const exec = await import('@actions/exec')
+    const mocked = exec.getExecOutput as ReturnType<typeof vi.fn>
+    const payload = '{"schema_version":1,"before":{},"after":{},"records":[]}\n'
+    mocked.mockImplementation(async (_cmd: string, args: string[] = []) => {
+      if (args.includes('--help')) {
+        return { exitCode: 0, stdout: '--format {github,latex,json}\n', stderr: '' }
+      }
+      return { exitCode: 0, stdout: payload, stderr: '' }
+    })
+    await expect(readAsvCompareJson('abc', 'def')).resolves.toBe(payload)
+  })
+
+  it('returns null for older asv that has no json format', async () => {
+    const exec = await import('@actions/exec')
+    const mocked = exec.getExecOutput as ReturnType<typeof vi.fn>
+    mocked.mockClear()
+    mocked.mockResolvedValue({
+      exitCode: 0,
+      stdout: '--format {github,latex}\n',
+      stderr: '',
+    })
+    await expect(readAsvCompareJson('abc', 'def')).resolves.toBeNull()
+    expect(mocked).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns null when the json compare command fails', async () => {
+    const exec = await import('@actions/exec')
+    const mocked = exec.getExecOutput as ReturnType<typeof vi.fn>
+    mocked.mockImplementation(async (_cmd: string, args: string[] = []) => {
+      if (args.includes('--help')) {
+        return { exitCode: 0, stdout: '--format {github,latex,json}\n', stderr: '' }
+      }
+      return { exitCode: 2, stdout: '', stderr: 'not a project' }
+    })
+    await expect(readAsvCompareJson('abc', 'def')).resolves.toBeNull()
+  })
+
+  it('returns null when asv is not on PATH', async () => {
+    const exec = await import('@actions/exec')
+    const mocked = exec.getExecOutput as ReturnType<typeof vi.fn>
+    mocked.mockRejectedValue(new Error('spawn asv ENOENT'))
+    await expect(readAsvCompareJson('abc', 'def')).resolves.toBeNull()
+  })
+
+  it('skips the probe when a revision is missing', async () => {
+    const exec = await import('@actions/exec')
+    const mocked = exec.getExecOutput as ReturnType<typeof vi.fn>
+    mocked.mockClear()
+    await expect(readAsvCompareJson('', 'def')).resolves.toBeNull()
+    expect(mocked).not.toHaveBeenCalled()
+  })
+})
+
+describe('readAsvCompareLatex', () => {
+  it('returns the booktabs table when asv advertises latex', async () => {
+    const exec = await import('@actions/exec')
+    const mocked = exec.getExecOutput as ReturnType<typeof vi.fn>
+    const tex = '% Requires \\usepackage{booktabs,siunitx}\n\\begin{tabular}{llrrrc}\n\\end{tabular}\n'
+    mocked.mockImplementation(async (_cmd: string, args: string[] = []) => {
+      if (args.includes('--help')) {
+        return { exitCode: 0, stdout: '--format {github,latex,json}\n', stderr: '' }
+      }
+      return { exitCode: 0, stdout: tex, stderr: '' }
+    })
+    await expect(readAsvCompareLatex('abc', 'def')).resolves.toBe(tex)
+    const latexCall = mocked.mock.calls.find((call) => (call[1] as string[]).includes('latex'))
+    expect(latexCall?.[1]).toEqual(['compare', 'abc', 'def', '--format', 'latex'])
+  })
+
+  it('notices and skips asv 0.6.6, which has no latex format', async () => {
+    const exec = await import('@actions/exec')
+    const core = await import('@actions/core')
+    const mocked = exec.getExecOutput as ReturnType<typeof vi.fn>
+    const skipped = core.notice as ReturnType<typeof vi.fn>
+    mocked.mockClear()
+    skipped.mockClear()
+    mocked.mockResolvedValue({
+      exitCode: 0,
+      stdout: 'usage: asv compare [-h] [--factor FACTOR] [--sort {name,ratio,default}] revision1 revision2\n',
+      stderr: '',
+    })
+    await expect(readAsvCompareLatex('abc', 'def')).resolves.toBeNull()
+    expect(mocked).toHaveBeenCalledTimes(1)
+    expect(skipped).toHaveBeenCalledWith(expect.stringContaining('no --format=latex'))
   })
 })
 
@@ -637,5 +765,164 @@ describe('comment-mode artifact', () => {
       'comparison-text-file': '/tmp/comparison.txt',
     })
     expect(() => resolveInputs()).toThrow(/comment-mode/)
+  })
+})
+
+describe('contender execution order', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it('awaits each contender before starting the next', async () => {
+    const execMod = await import('@actions/exec')
+    const calls: string[] = []
+    let releaseFirst: (() => void) | undefined
+    const gate = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    ;(execMod.exec as ReturnType<typeof vi.fn>).mockImplementation(async (_bin: string, args: string[]) => {
+      const cmd = String(args[1])
+      calls.push(`start:${cmd}`)
+      if (calls.length === 1) {
+        await gate
+      }
+      calls.push(`end:${cmd}`)
+    })
+
+    const pending = executeBenchmarks(
+      null,
+      [
+        { label: 'a', sha: 'aaaaaaaa', setup: 'echo A' },
+        { label: 'b', sha: 'bbbbbbbb', setup: 'echo B' },
+      ],
+      'asv run {sha}',
+    )
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(calls.some((c) => c.includes('echo B'))).toBe(false)
+    releaseFirst!()
+    await pending
+    const endA = calls.findIndex((c) => c.startsWith('end:') && c.includes('echo A'))
+    const startB = calls.findIndex((c) => c.startsWith('start:') && c.includes('echo B'))
+    expect(endA).toBeGreaterThanOrEqual(0)
+    expect(startB).toBeGreaterThan(endA)
+  })
+})
+
+describe('result file commit hash', () => {
+  it('selects the file whose commit_hash matches, not an 8-character filename prefix', async () => {
+    const fs = await import('node:fs')
+    const dir = join(__dirname, 'fixtures', 'sha-match')
+    fs.mkdirSync(dir, { recursive: true })
+    const shared = 'abcdef01'
+    const fullA = `${shared}${'a'.repeat(32)}`
+    const fullB = `${shared}${'b'.repeat(32)}`
+    const fileA = join(dir, `${shared}-env-a.json`)
+    const fileB = join(dir, `${shared}-env-b.json`)
+    const body = (commit: string) => JSON.stringify({ commit_hash: commit, results: {} })
+    fs.writeFileSync(fileA, body(fullA))
+    fs.writeFileSync(fileB, body(fullB))
+    const notes = join(dir, `${shared}-notes.json`)
+    fs.writeFileSync(notes, JSON.stringify({ note: true }))
+    const glob = await import('@actions/glob')
+    ;(glob.create as ReturnType<typeof vi.fn>).mockResolvedValue({
+      glob: async () => [fileB, notes, fileA],
+    })
+
+    const matches = await resultFilesForCommit(dir, fullA)
+    expect(matches).toEqual([fileA])
+    expect(await findResultFileByPrefix(dir, fullB)).toBe(fileB)
+    await expect(resultFilesForCommit(dir, shared)).rejects.toThrow(/multiple commits/)
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+})
+
+describe('buildEnvDiffSections', () => {
+  it('includes every contender, not only the first', async () => {
+    const fs = await import('node:fs')
+    const dir = join(__dirname, 'fixtures', 'env-diff-many')
+    fs.mkdirSync(dir, { recursive: true })
+    const base = join(dir, 'base.json')
+    const one = join(dir, 'one.json')
+    const two = join(dir, 'two.json')
+    const result = (name: string, req: Record<string, string>) => JSON.stringify({
+      commit_hash: 'a'.repeat(40),
+      env_name: name,
+      python: '3.12',
+      params: { machine: 'bench', python: '3.12' },
+      requirements: req,
+    })
+    fs.writeFileSync(base, result('base', {}))
+    fs.writeFileSync(one, result('one', { alpha: '1' }))
+    fs.writeFileSync(two, result('two', { beta: '2' }))
+    const section = buildEnvDiffSections(true, base, [one, two])
+    expect(section).toContain('alpha')
+    expect(section).toContain('beta')
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+})
+
+describe('asv-spyglass-ref default', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it('defaults to a pinned release tag', async () => {
+    await mockInputs({
+      'base-sha': 'abc123',
+      'pr-sha': 'def456',
+      'asv-spyglass-ref': '',
+    })
+
+    expect(resolveInputs().asvSpyglassRef).toBe('v0.3.1')
+  })
+
+  it('matches the action.yml default', () => {
+    const action = yaml.load(readFileSync(join(__dirname, '..', 'action.yml'), 'utf-8')) as {
+      inputs: Record<string, { default?: string }>
+    }
+    expect(action.inputs['asv-spyglass-ref'].default).toBe('v0.3.1')
+  })
+
+  it('keeps an explicit ref', async () => {
+    await mockInputs({
+      'base-sha': 'abc123',
+      'pr-sha': 'def456',
+      'asv-spyglass-ref': 'main',
+    })
+
+    expect(resolveInputs().asvSpyglassRef).toBe('main')
+  })
+})
+
+describe('executeBenchmarks --quick warning', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+  })
+
+  async function warnings(benchmarkCommand: string): Promise<string[]> {
+    const core = await import('@actions/core')
+    await executeBenchmarks({ label: 'main', sha: 'abc123' }, [], benchmarkCommand)
+    return (core.warning as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]))
+  }
+
+  it('warns when benchmark-command uses --quick', async () => {
+    const calls = await warnings('asv run --quick {sha}^!')
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toContain('--quick')
+    expect(calls[0]).toContain('significance')
+  })
+
+  it('warns when --quick ends the command', async () => {
+    expect(await warnings('asv run {sha}^! --quick')).toHaveLength(1)
+  })
+
+  it('warns on the -q short flag', async () => {
+    expect(await warnings('asv continuous -q main {sha}')).toHaveLength(1)
+  })
+
+  it('does not warn without --quick', async () => {
+    expect(await warnings('asv run --record-samples {sha}^!')).toEqual([])
+    expect(await warnings('')).toEqual([])
+    expect(await warnings('asv run --quicker {sha}^!')).toEqual([])
   })
 })

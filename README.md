@@ -33,7 +33,7 @@ from project_version import read_version, readme_badge
 version = read_version(root / "package.json")
 cog.outl(readme_badge(version))
 ]]] -->
-[![Version](https://img.shields.io/badge/version-1.2.2-blue)](https://github.com/HaoZeke/asv-perch/releases/tag/v1.2.2)
+[![Version](https://img.shields.io/badge/version-1.3.0-blue)](https://github.com/HaoZeke/asv-perch/releases/tag/v1.3.0)
 <!-- [[[end]]] -->
 
 A GitHub Action that posts ASV benchmark comparison results as PR comments with

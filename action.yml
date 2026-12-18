@@ -17,8 +17,10 @@ inputs:
     required: false
   comparison-text-file:
     description: >-
-      Path to pre-computed comparison output file. When provided, skips
-      running asv-spyglass entirely and uses this file as the raw output.
+      Path to pre-computed comparison output. schema_version 1 JSON from
+      `asv compare --format json` is rendered from those records. Any other
+      text is scraped as a markdown table, which is what older asv builds
+      emit. Skips asv-spyglass.
     required: false
   comparison-mode:
     description: >-
@@ -122,6 +124,14 @@ inputs:
     description: Ratio above which a benchmark is a critical regression
     required: false
     default: '10'
+  regression-on-verdict:
+    description: >-
+      When true and the comparison is asv compare JSON, regression-detected
+      follows each record's verdict. A slower verdict is a regression even
+      when its ratio is under regression-threshold. Default false keeps the
+      threshold check.
+    required: false
+    default: 'false'
   auto-draft-on-regression:
     description: Convert PR to draft when critical regression detected
     required: false
@@ -139,9 +149,11 @@ inputs:
     required: false
     default: pr
   asv-spyglass-ref:
-    description: Git ref for asv-spyglass install
+    description: >-
+      Git ref for asv-spyglass install. Defaults to a release tag so the
+      comparison output does not change when asv-spyglass main moves.
     required: false
-    default: main
+    default: v0.3.1
   runner-info:
     description: Runner name shown in details section
     required: false
@@ -194,6 +206,18 @@ inputs:
       upload-comment-artifact is true (also exposed as comment-body-path output).
     required: false
     default: asv-perch-comment.md
+  latex-table:
+    description: >-
+      When true, and asv compare accepts --format=latex, write the booktabs
+      table to latex-table-path and set the latex-table-path output for a
+      follow-up actions/upload-artifact step. asv 0.6.6 has no LaTeX format,
+      so the step is skipped with a notice.
+    required: false
+    default: 'false'
+  latex-table-path:
+    description: Where to write the .tex file when latex-table is true
+    required: false
+    default: asv-compare.tex
 
 outputs:
   comparison:
@@ -212,6 +236,10 @@ outputs:
     description: >-
       Artifact name to pass to actions/upload-artifact when comment-mode is
       artifact or upload-comment-artifact is true
+  latex-table-path:
+    description: >-
+      Path of the written .tex file when latex-table is true and this asv
+      supports --format=latex. Empty when the table was skipped.
 
 branding:
   icon: bar-chart-2
