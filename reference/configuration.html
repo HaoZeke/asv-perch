@@ -2,7 +2,7 @@
 <html lang="en" data-accent-color="teal" data-content_root="../">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Configuration - asv-perch 1.2.2 documentation</title><link rel="index" title="Index" href="../genindex.html" /><link rel="search" title="Search" href="../search.html" /><link rel="next" title="Comment Format" href="comment_format.html" /><link rel="prev" title="Compare Across Machines" href="../howto/compare_across_machines.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Configuration - asv-perch 1.3.0 documentation</title><link rel="index" title="Index" href="../genindex.html" /><link rel="search" title="Search" href="../search.html" /><link rel="next" title="Comment Format" href="comment_format.html" /><link rel="prev" title="Compare Across Machines" href="../howto/compare_across_machines.html" />
       <link rel="canonical" href="https://asv-perch.rgoswami.me/reference/configuration.html" /><script>
     function setColorMode(t){let e=document.documentElement;e.setAttribute("data-color-mode",t);let a=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches,s=t;"auto"===t&&(s=a?"dark":"light"),"light"===s?(e.classList.remove("dark"),e.classList.add("light")):(e.classList.remove("light"),e.classList.add("dark"))}
     setColorMode(localStorage._theme||"auto");
@@ -660,7 +660,8 @@ same effect (checked before running asv-spyglass in <code class="docutils litera
 <h3>Comparison Options<a class="headerlink" href="#comparison-options" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt><code class="docutils literal notranslate"><span class="pre">asv-spyglass-ref</span></code></dt><dd><p>Git ref (branch or tag) for <code class="docutils literal notranslate"><span class="pre">asv-spyglass</span></code> installation.
-Default: <code class="docutils literal notranslate"><span class="pre">main</span></code>. The action installs asv-spyglass via
+Default: <code class="docutils literal notranslate"><span class="pre">v0.3.1</span></code>, so comparison output does not change when <code class="docutils literal notranslate"><span class="pre">asv-spyglass</span></code> main moves.
+The action installs asv-spyglass via
 <code class="docutils literal notranslate"><span class="pre">uvx</span> <span class="pre">--from</span> <span class="pre">&quot;git+https://github.com/airspeed-velocity/asv_spyglass.git&#64;&lt;ref&gt;&quot;</span></code>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">label-before</span></code> / <code class="docutils literal notranslate"><span class="pre">label-after</span></code></dt><dd><p>Labels for the before/after columns in the
@@ -685,6 +686,19 @@ See <a class="reference external" href="../../howto/custom_asv_flags.rst">Custom
 <dt><code class="docutils literal notranslate"><span class="pre">regression-threshold</span></code></dt><dd><p>Ratio above which a benchmark counts as a critical
 regression. Default: <code class="docutils literal notranslate"><span class="pre">10</span></code>. For example, if a benchmark’s ratio is 15.0
 (15x slower), and the threshold is 10, it is flagged as critical.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">regression-on-verdict</span></code></dt><dd><p>When <code class="docutils literal notranslate"><span class="pre">'true'</span></code> and the comparison is
+<code class="docutils literal notranslate"><span class="pre">asv</span> <span class="pre">compare</span></code> JSON, <code class="docutils literal notranslate"><span class="pre">regression-detected</span></code> follows each record’s verdict.
+A slower verdict counts even when its ratio is under
+<code class="docutils literal notranslate"><span class="pre">regression-threshold</span></code>. Default: <code class="docutils literal notranslate"><span class="pre">'false'</span></code>, which keeps the threshold check.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">latex-table</span></code></dt><dd><p>When <code class="docutils literal notranslate"><span class="pre">'true'</span></code> and <code class="docutils literal notranslate"><span class="pre">asv</span> <span class="pre">compare</span></code> accepts <code class="docutils literal notranslate"><span class="pre">--format=latex</span></code>,
+write the booktabs table to <code class="docutils literal notranslate"><span class="pre">latex-table-path</span></code> and set the
+<code class="docutils literal notranslate"><span class="pre">latex-table-path</span></code> output so a later step can upload it. asv 0.6.6 has
+no LaTeX format, and the action skips with a notice. Default: <code class="docutils literal notranslate"><span class="pre">'false'</span></code>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">latex-table-path</span></code></dt><dd><p>Filesystem path for that <code class="docutils literal notranslate"><span class="pre">.tex</span></code> file. Default:
+<code class="docutils literal notranslate"><span class="pre">asv-compare.tex</span></code>.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">auto-draft-on-regression</span></code></dt><dd><p>When set to <code class="docutils literal notranslate"><span class="pre">'true'</span></code> and a critical regression
 is detected, the action converts the PR to draft status via the GitHub GraphQL
@@ -813,7 +827,7 @@ token-less and <code class="docutils literal notranslate"><span class="pre">work
 </span><span data-line="10"><span class="w">    </span><span class="nt">label-after</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pr</span>
 </span><span data-line="11"><span class="w">    </span><span class="nt">runner-info</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ubuntu-22.04</span>
 </span><span data-line="12"><span class="w">    </span><span class="nt">dashboard-url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://my-project.github.io/benchmarks/</span>
-</span><span data-line="13"><span class="w">    </span><span class="nt">asv-spyglass-ref</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">main</span>
+</span><span data-line="13"><span class="w">    </span><span class="nt">asv-spyglass-ref</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">v0.3.1</span>
 </span></pre></div>
 </div>
 </section>
@@ -999,7 +1013,7 @@ token-less and <code class="docutils literal notranslate"><span class="pre">work
     </div>
   </div>
 </footer>
-      <script src="../_static/documentation_options.js?v=fd7cadf9"></script>
+      <script src="../_static/documentation_options.js?v=1f29e9d3"></script>
       <script src="../_static/doctools.js?v=9bcbadda"></script>
       <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="../_static/shibuya.js?v=cac61aee"></script></body>

@@ -2,7 +2,7 @@
 <html lang="en" data-accent-color="teal" data-content_root="../">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Comment Format - asv-perch 1.2.2 documentation</title><link rel="index" title="Index" href="../genindex.html" /><link rel="search" title="Search" href="../search.html" /><link rel="next" title="Table Format Reference" href="table_format.html" /><link rel="prev" title="Configuration" href="configuration.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Comment Format - asv-perch 1.3.0 documentation</title><link rel="index" title="Index" href="../genindex.html" /><link rel="search" title="Search" href="../search.html" /><link rel="next" title="Table Format Reference" href="table_format.html" /><link rel="prev" title="Configuration" href="configuration.html" />
       <link rel="canonical" href="https://asv-perch.rgoswami.me/reference/comment_format.html" /><script>
     function setColorMode(t){let e=document.documentElement;e.setAttribute("data-color-mode",t);let a=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches,s=t;"auto"===t&&(s=a?"dark":"light"),"light"===s?(e.classList.remove("dark"),e.classList.add("light")):(e.classList.remove("light"),e.classList.add("dark"))}
     setColorMode(localStorage._theme||"auto");
@@ -165,6 +165,7 @@ data-aria-dark="Switch to auto color mode">
 <li><a class="reference internal" href="#environment-inventory">Environment Inventory</a></li>
 <li><a class="reference internal" href="#details-section">Details Section</a></li>
 <li><a class="reference internal" href="#raw-output">Raw Output</a></li>
+<li><a class="reference internal" href="#json-compare-records">JSON compare records</a></li>
 <li><a class="reference internal" href="#change-classification">Change Classification</a></li>
 </ul>
 </div><a class="js-repo-stats repo-stats flex items-center" href="https://github.com/HaoZeke/asv-perch"
@@ -399,6 +400,29 @@ are available, a short section is inserted before Details:</p>
 </div>
 <p>This is useful for debugging or when the parsed rendering misses something.</p>
 </section>
+<section id="json-compare-records">
+<h2>JSON compare records<a class="headerlink" href="#json-compare-records" title="Link to this heading">¶</a></h2>
+<p>When the installed asv accepts <code class="docutils literal notranslate"><span class="pre">asv</span> <span class="pre">compare</span> <span class="pre">--format</span> <span class="pre">json</span></code> and the payload
+has <code class="docutils literal notranslate"><span class="pre">schema_version</span></code> 1, the comment is built from those records instead of
+a scraped markdown table. Older asv builds keep the markdown path above.</p>
+<p>Each record contributes its verdict (<code class="docutils literal notranslate"><span class="pre">slower</span></code>, <code class="docutils literal notranslate"><span class="pre">faster</span></code>, <code class="docutils literal notranslate"><span class="pre">unchanged</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">failed</span></code>), the ratio with its 95% interval, the rounds used, and the A/A
+band. A parameterized benchmark is one row per parameter combination.
+A line under the alert names the smallest change the run can resolve: the
+widest distance from 1 to an A/A band edge. A smaller change still meets
+that band.</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span data-line="1"><span class="n">Smallest</span> <span class="n">change</span> <span class="n">this</span> <span class="n">run</span> <span class="n">can</span> <span class="n">resolve</span><span class="p">:</span> <span class="mf">4.0</span><span class="o">%.</span>
+</span></pre></div>
+</div>
+<p>The ratio column is <code class="docutils literal notranslate"><span class="pre">1.03</span> <span class="pre">[1.02,</span> <span class="pre">1.04]</span></code>. A unit other than seconds, such
+as bytes from a memray peak, is written next to the benchmark name.
+Missing intervals, rounds, and bands are <code class="docutils literal notranslate"><span class="pre">n/a</span></code>. An A/A band that is a
+single point means any nonzero change is outside it. The raw section is
+the JSON document. With <code class="docutils literal notranslate"><span class="pre">env-diff</span></code> left on, the environment inventory
+is still read from the result files.
+The interleaved base-prime copy shares the base hash prefix and is not
+used as that baseline file.</p>
+</section>
 <section id="change-classification">
 <h2>Change Classification<a class="headerlink" href="#change-classification" title="Link to this heading">¶</a></h2>
 <p>The action classifies each benchmark row based on the change mark from
@@ -435,8 +459,11 @@ are available, a short section is inserted before Details:</p>
 </tbody>
 </table>
 </div>
-<p>The <code class="docutils literal notranslate"><span class="pre">~</span></code> prefix on ratio values indicates statistically insignificant changes
-(the benchmark likely has high variance).</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">~</span></code> prefix on a ratio means the table withheld a significance mark.
+That row is not reported as unchanged. A ratio at or beyond
+<code class="docutils literal notranslate"><span class="pre">regression-threshold</span></code> (or at or below its reciprocal) is a regression or
+an improvement even when the change column is blank. Where the table has
+no ratio interval, the comment says so: significance is unknown.</p>
 </section>
 </section>
 
@@ -546,7 +573,7 @@ are available, a short section is inserted before Details:</p>
     </div>
   </div>
 </footer>
-      <script src="../_static/documentation_options.js?v=fd7cadf9"></script>
+      <script src="../_static/documentation_options.js?v=1f29e9d3"></script>
       <script src="../_static/doctools.js?v=9bcbadda"></script>
       <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="../_static/shibuya.js?v=cac61aee"></script></body>

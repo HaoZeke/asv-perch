@@ -2,7 +2,7 @@
 <html lang="en" data-accent-color="teal" data-content_root="./">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Changelog - asv-perch 1.2.2 documentation</title><link rel="index" title="Index" href="genindex.html" /><link rel="search" title="Search" href="search.html" /><link rel="prev" title="Contributing" href="contributing/index.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Changelog - asv-perch 1.3.0 documentation</title><link rel="index" title="Index" href="genindex.html" /><link rel="search" title="Search" href="search.html" /><link rel="prev" title="Contributing" href="contributing/index.html" />
       <link rel="canonical" href="https://asv-perch.rgoswami.me/changelog.html" /><script>
     function setColorMode(t){let e=document.documentElement;e.setAttribute("data-color-mode",t);let a=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches,s=t;"auto"===t&&(s=a?"dark":"light"),"light"===s?(e.classList.remove("dark"),e.classList.add("light")):(e.classList.remove("light"),e.classList.add("dark"))}
     setColorMode(localStorage._theme||"auto");
@@ -152,7 +152,15 @@ data-aria-dark="Switch to auto color mode">
     <button class="rside-close js-menu xl:hidden" aria-label="Close Table of Contents" type="button" aria-controls="rside" aria-expanded="false">
       <i class="i-lucide close"></i>
     </button>
-    <div class="sy-scrollbar sy-rside-inner px-6 xl:top-16 xl:sticky xl:pl-0 pt-6 pb-4"><a class="js-repo-stats repo-stats flex items-center" href="https://github.com/HaoZeke/asv-perch"
+    <div class="sy-scrollbar sy-rside-inner px-6 xl:top-16 xl:sticky xl:pl-0 pt-6 pb-4"><div class="localtoc"><h3>On this page</h3><ul>
+<li><a class="reference internal" href="#asv-perch-1-3-0-2026-12-17">asv-perch 1.3.0 (2026-12-17)</a><ul>
+<li><a class="reference internal" href="#features">Features</a></li>
+<li><a class="reference internal" href="#bugfixes">Bugfixes</a></li>
+<li><a class="reference internal" href="#improved-documentation">Improved Documentation</a></li>
+</ul>
+</li>
+</ul>
+</div><a class="js-repo-stats repo-stats flex items-center" href="https://github.com/HaoZeke/asv-perch"
   data-type="github" data-user="HaoZeke" data-repo="asv-perch">
   <span class="w-8 flex items-center justify-around shrink-0 text-3xl">
     <iconify-icon icon="simple-icons:github"></iconify-icon>
@@ -246,7 +254,34 @@ Fragments live in <code class="docutils literal notranslate"><span class="pre">c
 <code class="docutils literal notranslate"><span class="pre">scripts/towncrier_build.sh</span></code> reads <code class="docutils literal notranslate"><span class="pre">package.json</span></code> and passes <code class="docutils literal notranslate"><span class="pre">--version</span></code>
 (<a class="reference external" href="https://towncrier.readthedocs.io/en/stable/tutorial.html#detecting-version">https://towncrier.readthedocs.io/en/stable/tutorial.html#detecting-version</a>).</p>
 <p>The link below is generated with <a class="reference external" href="https://cog.readthedocs.io/en/latest/">cog</a>.</p>
-<p>Current release: <a class="reference external" href="https://github.com/HaoZeke/asv-perch/releases/tag/v1.2.2">1.2.2</a>.</p>
+<p>Current release: <a class="reference external" href="https://github.com/HaoZeke/asv-perch/releases/tag/v1.3.0">1.3.0</a>.</p>
+<section id="asv-perch-1-3-0-2026-12-17">
+<h2>asv-perch 1.3.0 (2026-12-17)<a class="headerlink" href="#asv-perch-1-3-0-2026-12-17" title="Link to this heading">¶</a></h2>
+<section id="features">
+<h3>Features<a class="headerlink" href="#features" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>Compare comments render <code class="docutils literal notranslate"><span class="pre">asv</span> <span class="pre">compare</span> <span class="pre">--format</span> <span class="pre">json</span></code> when this asv advertises it, including memory units and a ratio that is not called unchanged when significance is missing.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">latex-table</span></code> writes a booktabs table when <code class="docutils literal notranslate"><span class="pre">asv</span> <span class="pre">compare</span></code> accepts <code class="docutils literal notranslate"><span class="pre">--format=latex</span></code>.</p></li>
+<li><p>Add <code class="docutils literal notranslate"><span class="pre">comment-mode:</span> <span class="pre">artifact</span></code>. The action writes the comparison markdown to a file, exposes that path as <code class="docutils literal notranslate"><span class="pre">comment-body-path</span></code>, and does not call the GitHub API.</p></li>
+</ul>
+</section>
+<section id="bugfixes">
+<h3>Bugfixes<a class="headerlink" href="#bugfixes" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>Contender benchmarks run one after another. Concurrent timing runs on one runner perturb each other.</p></li>
+<li><p>Result files are chosen by the JSON <code class="docutils literal notranslate"><span class="pre">commit_hash</span></code>, not an 8-character filename prefix. An <code class="docutils literal notranslate"><span class="pre">~aa</span></code> copy is ignored when the real result for that commit is present.</p></li>
+<li><p>Compare-many environment notes include every contender.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">benchmark-command</span></code> warns when it uses <code class="docutils literal notranslate"><span class="pre">--quick</span></code> or <code class="docutils literal notranslate"><span class="pre">-q</span></code>, because one sample is not a significance test.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">asv-spyglass-ref</span></code> defaults to <code class="docutils literal notranslate"><span class="pre">v0.3.1</span></code>.</p></li>
+</ul>
+</section>
+<section id="improved-documentation">
+<h3>Improved Documentation<a class="headerlink" href="#improved-documentation" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>The project version is stored in one field. The readme badge and changelog link are generated from it, and the docs config reads it at build time.</p></li>
+</ul>
+</section>
+</section>
 </section>
 
         </article><button class="back-to-top" type="button">
@@ -347,7 +382,7 @@ Fragments live in <code class="docutils literal notranslate"><span class="pre">c
     </div>
   </div>
 </footer>
-      <script src="_static/documentation_options.js?v=fd7cadf9"></script>
+      <script src="_static/documentation_options.js?v=1f29e9d3"></script>
       <script src="_static/doctools.js?v=9bcbadda"></script>
       <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="_static/shibuya.js?v=cac61aee"></script></body>

@@ -171,6 +171,33 @@ The original asv-spyglass output is preserved in a final collapsible section:
 
 This is useful for debugging or when the parsed rendering misses something.
 
+JSON compare records
+--------------------
+
+When the installed asv accepts ``asv compare --format json`` and the payload
+has ``schema_version`` 1, the comment is built from those records instead of
+a scraped markdown table. Older asv builds keep the markdown path above.
+
+Each record contributes its verdict (``slower``, ``faster``, ``unchanged``, or
+``failed``), the ratio with its 95% interval, the rounds used, and the A/A
+band. A parameterized benchmark is one row per parameter combination.
+A line under the alert names the smallest change the run can resolve: the
+widest distance from 1 to an A/A band edge. A smaller change still meets
+that band.
+
+::
+
+    Smallest change this run can resolve: 4.0%.
+
+The ratio column is ``1.03 [1.02, 1.04]``. A unit other than seconds, such
+as bytes from a memray peak, is written next to the benchmark name.
+Missing intervals, rounds, and bands are ``n/a``. An A/A band that is a
+single point means any nonzero change is outside it. The raw section is
+the JSON document. With ``env-diff`` left on, the environment inventory
+is still read from the result files.
+The interleaved base-prime copy shares the base hash prefix and is not
+used as that baseline file.
+
 Change Classification
 ---------------------
 
@@ -193,5 +220,8 @@ The action classifies each benchmark row based on the change mark from
     | ``!``   | Failed         | ``:warning:``       |
     +---------+----------------+---------------------+
 
-The ``~`` prefix on ratio values indicates statistically insignificant changes
-(the benchmark likely has high variance).
+The ``~`` prefix on a ratio means the table withheld a significance mark.
+That row is not reported as unchanged. A ratio at or beyond
+``regression-threshold`` (or at or below its reciprocal) is a regression or
+an improvement even when the change column is blank. Where the table has
+no ratio interval, the comment says so: significance is unknown.

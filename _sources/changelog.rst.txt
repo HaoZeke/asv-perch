@@ -20,8 +20,33 @@ The link below is generated with `cog <https://cog.readthedocs.io/en/latest/>`_.
 
 .. ]]]
 
-Current release: `1.2.2 <https://github.com/HaoZeke/asv-perch/releases/tag/v1.2.2>`_.
+Current release: `1.3.0 <https://github.com/HaoZeke/asv-perch/releases/tag/v1.3.0>`_.
 
 .. [[[end]]]
 
 .. towncrier release notes start
+
+asv-perch 1.3.0 (2026-12-17)
+----------------------------
+
+Features
+~~~~~~~~
+
+- Compare comments render ``asv compare --format json`` when this asv advertises it, including memory units and a ratio that is not called unchanged when significance is missing.
+- ``latex-table`` writes a booktabs table when ``asv compare`` accepts ``--format=latex``.
+- Add ``comment-mode: artifact``. The action writes the comparison markdown to a file, exposes that path as ``comment-body-path``, and does not call the GitHub API.
+
+Bugfixes
+~~~~~~~~
+
+- Contender benchmarks run one after another. Concurrent timing runs on one runner perturb each other.
+- Result files are chosen by the JSON ``commit_hash``, not an 8-character filename prefix. An ``~aa`` copy is ignored when the real result for that commit is present.
+- Compare-many environment notes include every contender.
+- ``benchmark-command`` warns when it uses ``--quick`` or ``-q``, because one sample is not a significance test.
+- ``asv-spyglass-ref`` defaults to ``v0.3.1``.
+
+Improved Documentation
+~~~~~~~~~~~~~~~~~~~~~~
+
+- The project version is stored in one field. The readme badge and changelog link are generated from it, and the docs config reads it at build time.
+
