@@ -76,7 +76,11 @@ TOOL_PIN_FILES = (
 # The ref is that action's version. This project's own refs are left to
 # _check_pins.
 ACTION_REF_RE = re.compile(
-    r"(?<![\w.-])(?P<slug>[\w.-]+/[\w.-]+)(?:/[\w./-]+)?@[\w.+-]+"
+    r"(?<![\w.-])(?P<slug>[\w.-]+/[\w.-]+)(?:/[\w./-]+)?@"
+    # A tag comment on a full commit pin names the dependency release.
+    # Keep prose, additional numbers and this project's own pins visible.
+    r"(?:[a-fA-F0-9]{40}[ \t]+#[ \t]+v\d+\.\d+\.\d+(?=[ \t]*\r?$)|[\w.+-]+)",
+    re.MULTILINE,
 )
 # SVG geometry attributes hold coordinates, and path data writes them
 # with no separator before a leading dot, so two numbers can read as
