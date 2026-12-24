@@ -352,7 +352,7 @@ jobs:
 #+end_src
 
 The commenter workflow then downloads =benchmark-results= and posts the
-comment. See the [[file:../../tutorials/asv_getting_started.org][Getting Started]] tutorial.
+comment. See the [[file:../tutorials/asv_getting_started.org][Getting Started]] tutorial.
 
 ** Pre-computed Output
 
@@ -383,7 +383,7 @@ same effect (checked before running asv-spyglass in =compare= mode).
 
 - =asv-spyglass-args= :: Extra CLI flags passed through to asv-spyglass
   (e.g., =--split --only-changed --factor 1.05=). Space-separated.
-  See [[file:../../howto/custom_asv_flags.org][Custom ASV Flags]] for details.
+  See [[file:../howto/custom_asv_flags.org][Custom ASV Flags]] for details.
 
 ** Regression Detection
 

@@ -9,6 +9,15 @@
   (package-install 'ox-rst))
 
 (require 'ox-rst)
+
+(defun asv-perch-manual-link (text backend _info)
+  "Keep links between Org chapters on the published HTML pages."
+  (if (eq backend 'rst)
+      (replace-regexp-in-string
+       "<\\([[:alnum:]_./-]+\\)\\.rst\\(#[^>]+\\)?>" "<\\1.html\\2>" text)
+    text))
+
+(add-to-list 'org-export-filter-link-functions #'asv-perch-manual-link)
 (require 'ox-publish)
 
 ;; Define the Publishing Project
