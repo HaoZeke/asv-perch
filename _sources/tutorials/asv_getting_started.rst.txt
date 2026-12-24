@@ -259,18 +259,18 @@ Show that your project tracks benchmarks with ``asv-perch``:
 Next Steps
 ----------
 
-`Multi-way comparison <./multi_way_comparison.rst>`_
+`Multi-way comparison <./multi_way_comparison.html>`_
     compare a
     baseline against multiple build configs
 
-`Cross-environment comparison <./cross_environment.rst>`_
+`Cross-environment comparison <./cross_environment.html>`_
     compare
     the same commit across different environments
 
-`Pre-computed output <../howto/precomputed_output.rst>`_
+`Pre-computed output <../howto/precomputed_output.html>`_
     skip
     asv-spyglass entirely by handing the action a text file
 
-`Configuration reference <../reference/configuration.rst>`_
+`Configuration reference <../reference/configuration.html>`_
     all
     inputs, outputs, and YAML pipeline options

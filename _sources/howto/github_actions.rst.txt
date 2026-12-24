@@ -56,7 +56,7 @@ The recommended pattern is:
 2. ``workflow_run`` (or a same-repo job with write perms): download artifacts,
    run asv-perch, post the PR comment
 
-See `Fork Security <../explanation/fork_security.rst>`_ for the threat
+See `Fork Security <../explanation/fork_security.html>`_ for the threat
 model and a full skeleton.
 
 Token-less comment body (artifact hand-off)
@@ -133,10 +133,10 @@ Minimal permissions
 See also
 --------
 
-- `Getting Started <../tutorials/asv_getting_started.rst>`_
+- `Getting Started <../tutorials/asv_getting_started.html>`_
 
-- `Configuration <../reference/configuration.rst>`_ (``env-diff``, ``post-comment``, ``upload-comment-artifact``)
+- `Configuration <../reference/configuration.html>`_ (``env-diff``, ``post-comment``, ``upload-comment-artifact``)
 
-- `Pre-computed Output <precomputed_output.rst>`_
+- `Pre-computed Output <precomputed_output.html>`_
 
-- `Fork Security <../explanation/fork_security.rst>`_
+- `Fork Security <../explanation/fork_security.html>`_

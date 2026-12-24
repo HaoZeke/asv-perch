@@ -9,16 +9,16 @@ Projects using ``asv-perch`` for benchmark CI.
     Saddle point search methods
     for atomic-scale simulations. Uses the full pipeline pattern with pixi,
     meson-built C++ libraries, and ``comparison-text-file`` mode.
-    (`benchmark workflow <https://github.com/TheochemUI/eOn/blob/main/.github/workflows/ci_benchmark.yml>`_,
-    `commenter workflow <https://github.com/TheochemUI/eOn/blob/main/.github/workflows/ci_bench_commenter.yml>`_)
+    (`eOn benchmark workflow <https://github.com/TheochemUI/eOn/blob/main/.github/workflows/ci_benchmark.yml>`_,
+    `eOn commenter workflow <https://github.com/TheochemUI/eOn/blob/main/.github/workflows/ci_bench_commenter.yml>`_)
 
 `rgpycrumbs <https://github.com/HaoZeke/rgpycrumbs>`_
     Dispatcher-based
     analytical suite for chemical physics. Benchmarks JAX kernel regression,
     scipy B-spline interpolation, and ASE structure analysis via pixi environments
     and ``comparison-text-file`` mode.
-    (`benchmark workflow <https://github.com/HaoZeke/rgpycrumbs/blob/main/.github/workflows/ci_benchmark.yml>`_,
-    `commenter workflow <https://github.com/HaoZeke/rgpycrumbs/blob/main/.github/workflows/ci_bench_commenter.yml>`_)
+    (`rgpycrumbs benchmark workflow <https://github.com/HaoZeke/rgpycrumbs/blob/main/.github/workflows/ci_benchmark.yml>`_,
+    `rgpycrumbs commenter workflow <https://github.com/HaoZeke/rgpycrumbs/blob/main/.github/workflows/ci_bench_commenter.yml>`_)
 
 `fastMatMR <https://github.com/ropensci/fastMatMR>`_
     R package for
@@ -26,7 +26,7 @@ Projects using ``asv-perch`` for benchmark CI.
     benchmarking: ``track_*`` methods call ``Rscript`` subprocesses that time R
     code with ``system.time()`` and return elapsed seconds. Uses pixi for
     environment management and ``comparison-text-file`` mode.
-    (`benchmark workflow <https://github.com/ropensci/fastMatMR/blob/feat/asv-benchmarks/.github/workflows/ci_benchmark.yml>`_,
-    `commenter workflow <https://github.com/ropensci/fastMatMR/blob/feat/asv-benchmarks/.github/workflows/ci_bench_commenter.yml>`_)
+    (`fastMatMR benchmark workflow <https://github.com/ropensci/fastMatMR/blob/main/.github/workflows/ci_benchmark.yml>`_,
+    `fastMatMR commenter workflow <https://github.com/ropensci/fastMatMR/blob/main/.github/workflows/ci_bench_commenter.yml>`_)
 
 Using ``asv-perch``? Open a PR to add your project here.

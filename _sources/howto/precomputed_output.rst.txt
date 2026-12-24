@@ -1,7 +1,7 @@
 
-==================
+===================
 Pre-computed Output
-==================
+===================
 
 How to use ``comparison-text-file`` to skip running asv-spyglass in the action.
 
@@ -89,4 +89,4 @@ Change | Before | After | Ratio | Benchmark.
 For ``compare-many`` mode:
 Benchmark | Baseline | Contender1 (Ratio) | Contender2 (Ratio) | ...
 
-See `Table Format Reference <../reference/table_format.rst>`_ for full details.
+See `Table Format Reference <../reference/table_format.html>`_ for full details.

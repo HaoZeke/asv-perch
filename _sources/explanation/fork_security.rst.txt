@@ -111,5 +111,5 @@ Recommended Workflow Structure
         types: [completed]
     # Downloads artifact, posts comment. Write access available.
 
-See the `Getting Started <../tutorials/asv_getting_started.rst>`_ tutorial
+See the `Getting Started <../tutorials/asv_getting_started.html>`_ tutorial
 for a complete example.

@@ -397,7 +397,7 @@ gets its own runner. The commenter downloads combined results.
               path: results/
 
 The commenter workflow then downloads ``benchmark-results`` and posts the
-comment. See the `Getting Started <../../tutorials/asv_getting_started.rst>`_ tutorial.
+comment. See the `Getting Started <../tutorials/asv_getting_started.html>`_ tutorial.
 
 Pre-computed Output
 ~~~~~~~~~~~~~~~~~~~
@@ -435,7 +435,7 @@ Comparison Options
 ``asv-spyglass-args``
     Extra CLI flags passed through to asv-spyglass
     (e.g., ``--split --only-changed --factor 1.05``). Space-separated.
-    See `Custom ASV Flags <../../howto/custom_asv_flags.rst>`_ for details.
+    See `Custom ASV Flags <../howto/custom_asv_flags.html>`_ for details.
 
 Regression Detection
 ~~~~~~~~~~~~~~~~~~~~
@@ -519,7 +519,7 @@ Comment Delivery
     Filesystem path for the markdown body. Default:
     ``asv-perch-comment.md``.
 
-See `Using with GitHub Actions <../howto/github_actions.rst>`_ for
+See `Using with GitHub Actions <../howto/github_actions.html>`_ for
 token-less and ``workflow_run`` recipes.
 
 Outputs
