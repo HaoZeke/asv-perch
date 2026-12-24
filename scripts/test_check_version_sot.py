@@ -388,6 +388,20 @@ SITE_FOOT = "docs/source/_templates/partials/site-foot.html"
 class ScanScopeTest(unittest.TestCase):
     """The copy scan counts only text that can mean this project."""
 
+    def test_tag_comments_on_pinned_dependencies(self) -> None:
+        version = read_version(ROOT / "package.json")
+        tag = f"v{version}"
+        pin = "a" * 40
+        ref = f"uses: example/build@{pin}"
+        line = f"{ref} # {tag}"
+        self.assertNotIn(tag, scan_text(line))
+        self.assertNotIn(tag, scan_text(line + "  \r\nrun: echo ok"))
+        self.assertIn(tag, scan_text(f"uses: HaoZeke/asv-perch@{pin} # {tag}"))
+        self.assertIn(tag, scan_text(f"{ref} # release {tag}"))
+        self.assertIn(tag, scan_text(line + " for asv-perch"))
+        self.assertIn(tag, scan_text(f"uses: example/build@main # {tag}"))
+        self.assertIn(tag, scan_text(f"{ref}\n# {tag}"))
+
     def test_unrelated_versions_pass(self) -> None:
         for target in UNRELATED_VERSIONS:
             with self.subTest(version=target):
