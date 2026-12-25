@@ -1,0 +1,114 @@
+name: comment on a pull request
+
+# Posts the comparison of a finished benchmark run as a comment. This is the whole workflow of
+# a caller:
+#
+#   name: Comment benchmark results
+#   on:
+#     workflow_run:
+#       workflows: [Benchmark PR]
+#       types: [completed]
+#   permissions: {}
+#   jobs:
+#     comment:
+#       permissions:
+#         actions: read
+#         issues: write
+#         pull-requests: write
+#       uses: HaoZeke/asv-perch/.github/workflows/comment.yml@<commit> # <version>
+#
+# The benchmark run has the artifact benchmark-results with comparison.txt, as benchmark.yml
+# uploads it. The code of the pull request wrote that artifact. So this job takes the commit
+# from the event, checks each file, and runs nothing from it.
+on:
+  workflow_call:
+    inputs:
+      regression-threshold:
+        description: Ratio above which a benchmark is a critical regression
+        required: false
+        type: string
+        default: "10"
+      draft:
+        description: Make a pull request with a critical regression a draft
+        required: false
+        type: boolean
+        default: true
+      after-failure:
+        description: Comment on a failed run too, if it has the artifact
+        required: false
+        type: boolean
+        default: false
+      dashboard-url:
+        description: Address of the published results
+        required: false
+        type: string
+        default: ""
+      runner-info:
+        description: Name of the runner in the comment
+        required: false
+        type: string
+        default: ubuntu-latest
+
+permissions: {}
+
+jobs:
+  comment:
+    name: comment
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      (github.event.workflow_run.conclusion == 'success' ||
+       (inputs.after-failure && github.event.workflow_run.conclusion == 'failure'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      issues: write
+      pull-requests: write
+    steps:
+      # The action at the commit of this workflow.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .asv-perch
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: benchmark-results
+          path: ${{ runner.temp }}/results
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Take the files that are what they should be
+        id: files
+        env:
+          RESULTS: ${{ runner.temp }}/results
+          FILES: ${{ runner.temp }}/files
+        run: |
+          mkdir "$FILES"
+          for file in comparison.txt metadata.txt main.json pr.json; do
+            from=$RESULTS/$file
+            if [ -f "$from" ] && [ ! -L "$from" ] && [ "$(stat -c %s "$from")" -le 1048576 ]; then
+              cp "$from" "$FILES/$file"
+              echo "${file%.*}=$FILES/$file" >> "$GITHUB_OUTPUT"
+            fi
+          done
+          if [ ! -s "$FILES/comparison.txt" ]; then
+            echo "::error::The artifact has no comparison.txt below 1 MiB."
+            exit 1
+          fi
+          base=$(sed -n 's/^main_sha=\([0-9a-f]\{40\}\)$/\1/p' "$FILES/metadata.txt" | head -n 1)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+      - uses: ./.asv-perch
+        with:
+          github-token: ${{ github.token }}
+          comparison-text-file: ${{ steps.files.outputs.comparison }}
+          base-file: ${{ steps.files.outputs.main }}
+          pr-file: ${{ steps.files.outputs.pr }}
+          base-sha: ${{ steps.files.outputs.base }}
+          pr-sha: ${{ github.event.workflow_run.head_sha }}
+          regression-threshold: ${{ inputs.regression-threshold }}
+          auto-draft-on-regression: ${{ inputs.draft }}
+          dashboard-url: ${{ inputs.dashboard-url }}
+          label-before: main
+          label-after: pr
+          runner-info: ${{ inputs.runner-info }}

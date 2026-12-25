@@ -1,0 +1,125 @@
+name: benchmark a pull request
+
+# Benchmarks the base and the head of a pull request on one runner, with the suite of the pull
+# request, and compares them. This is the whole workflow of a caller:
+#
+#   name: Benchmark PR
+#   on:
+#     pull_request:
+#       branches: [main]
+#   permissions:
+#     contents: read
+#   jobs:
+#     benchmark:
+#       uses: HaoZeke/asv-perch/.github/workflows/benchmark.yml@<commit> # <version>
+#       with:
+#         pixi: bench
+#
+# The artifact benchmark-results has the comparison, both commits and the results of asv.
+# comment.yml posts it. This workflow runs the code of the pull request, so it needs no more
+# than `contents: read`.
+on:
+  workflow_call:
+    inputs:
+      pixi:
+        description: Environment of pixi with asv and what the benchmarks import
+        required: false
+        type: string
+        default: ""
+      build:
+        description: Shell commands that build and install each of the two commits
+        required: false
+        type: string
+        default: ""
+      keep:
+        description: Files that both commits take from the pull request, besides benchmarks/ and asv.conf.json. Commas separate them
+        required: false
+        type: string
+        default: ""
+      options:
+        description: Options of asv run
+        required: false
+        type: string
+        default: --record-samples --quick
+      runner:
+        description: Label of the runner
+        required: false
+        type: string
+        default: ubuntu-latest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark:
+    name: benchmark
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 240
+    env:
+      BASE: ${{ github.event.pull_request.base.sha || github.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The action at the commit of this workflow.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .asv-perch
+          persist-credentials: false
+      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        if: inputs.pixi != ''
+        with:
+          pixi-version: v0.81.0
+          environments: ${{ inputs.pixi }}
+          activate-environment: ${{ inputs.pixi }}
+          cache: true
+          cache-write: false
+      # The action compares the results with a program that uv fetches.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Write the build of a commit to a file
+        env:
+          BUILD: ${{ inputs.build }}
+        run: |
+          printf 'set -euo pipefail\n%s\nasv machine --yes\n' "$BUILD" > "$RUNNER_TEMP/build.sh"
+          # The checkout of the second commit keeps the results of the first one.
+          printf '.asv/\n.asv-perch/\n' >> .git/info/exclude
+          mkdir results
+          echo results/ >> .git/info/exclude
+      - uses: ./.asv-perch
+        with:
+          comment-mode: artifact
+          comparison-path: results/comparison.txt
+          results-path: .asv/results/
+          preserve-paths: benchmarks/, asv.conf.json${{ inputs.keep && ', ' }}${{ inputs.keep }}
+          benchmark-command: asv run --environment "existing:$(command -v python)" --set-commit-hash {sha} ${{ inputs.options }}
+          base-sha: ${{ env.BASE }}
+          pr-sha: ${{ env.HEAD }}
+          baseline: |
+            label: main
+            sha: ${{ env.BASE }}
+            setup: source "$RUNNER_TEMP/build.sh"
+          contenders: |
+            - label: pr
+              sha: ${{ env.HEAD }}
+              setup: source "$RUNNER_TEMP/build.sh"
+          runner-info: ${{ inputs.runner }}
+      - name: Gather what the comment needs
+        run: |
+          printf 'main_sha=%s\npr_sha=%s\n' "$BASE" "$HEAD" > results/metadata.txt
+          cp .asv/results/*/"${BASE:0:8}"*.json results/main.json
+          cp .asv/results/*/"${HEAD:0:8}"*.json results/pr.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-results
+          path: results/
+          retention-days: 7

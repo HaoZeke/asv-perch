@@ -722,15 +722,20 @@ describe('comment-mode artifact', () => {
     const core = await import('@actions/core')
     const github = await import('@actions/github')
     const outPath = join(__dirname, 'fixtures', '_tmp_artifact_comment.md')
+    const rawPath = join(__dirname, 'fixtures', '_tmp_artifact_comparison.txt')
     fs.rmSync(outPath, { force: true })
+    fs.rmSync(rawPath, { force: true })
     await mockInputs({
       'comment-mode': 'artifact',
       'github-token': '',
       'comparison-text-file': join(__dirname, 'fixtures', 'comparison.txt'),
       'comment-artifact-path': outPath,
+      'comparison-path': rawPath,
       'env-diff': 'false',
     })
     await run()
+    expect(fs.readFileSync(rawPath, 'utf-8').trimEnd()).toBe(fixture.trimEnd())
+    fs.rmSync(rawPath, { force: true })
     const body = fs.readFileSync(outPath, 'utf-8')
     expect(body).toContain('<!-- asv-benchmark-result -->')
     expect(body).toContain('time_values')

@@ -74,6 +74,7 @@ interface ResolvedInputs {
   uploadCommentArtifact: boolean
   commentArtifactName: string
   commentArtifactPath: string
+  comparisonPath: string
 }
 
 /** Parse a boolean action input. Empty string uses the provided default. */
@@ -293,6 +294,7 @@ export function resolveInputs(): ResolvedInputs {
     uploadCommentArtifact,
     commentArtifactName: getInput('comment-artifact-name') || 'asv-perch-comment',
     commentArtifactPath: getInput('comment-artifact-path') || 'asv-perch-comment.md',
+    comparisonPath: getInput('comparison-path') || '',
   }
 }
 
@@ -341,14 +343,14 @@ export function buildEnvDiffSections(
   return parts.length > 0 ? parts.join('\n\n') : undefined
 }
 
-/** Write comment body to a file for artifact upload / workflow hand-off. */
+/** Write a comment body or a comparison to a file for artifact upload / workflow hand-off. */
 export function writeCommentBodyFile(path: string, body: string): void {
   const dir = dirname(path)
   if (dir && dir !== '.') {
     mkdirSync(dir, { recursive: true })
   }
   writeFileSync(path, `${body}\n`, 'utf-8')
-  info(`Wrote comment body to ${path}`)
+  info(`Wrote ${path}`)
 }
 
 /**
@@ -1082,6 +1084,10 @@ export async function run(): Promise<void> {
     }
 
     setOutput('regression-detected', hasRegression.toString())
+
+    if (inputs.comparisonPath) {
+      writeCommentBodyFile(inputs.comparisonPath, rawOutput)
+    }
 
     if (inputs.latexTable) {
       const tex = await readAsvCompareLatex(inputs.baseSha, inputs.prSha)

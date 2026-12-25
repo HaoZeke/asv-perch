@@ -206,6 +206,11 @@ inputs:
       upload-comment-artifact is true (also exposed as comment-body-path output).
     required: false
     default: asv-perch-comment.md
+  comparison-path:
+    description: >-
+      Also write the raw comparison to this file. A later job passes it as
+      comparison-text-file.
+    required: false
   latex-table:
     description: >-
       When true, and asv compare accepts --format=latex, write the booktabs
