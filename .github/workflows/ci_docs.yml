@@ -15,6 +15,9 @@ on:
       - "scripts/project_version.py"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build_docs:
     runs-on: ubuntu-latest
