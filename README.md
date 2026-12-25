@@ -1,50 +1,20 @@
-A GitHub Action that posts asv benchmark comparisons as pull request comments, with Mann-Whitney U significance tests and multi-way comparisons.
-
-
-# Table of Contents
-
-1.  [About](#org1801821)
-2.  [Quick Start (Two-Way)](#org07cbdd7)
-3.  [Quick Start (Multi-Way)](#orgb8f1e7d)
-4.  [Quick Start (Full Pipeline &#x2013; Single Job)](#org21bcb1c)
-5.  [Essential Inputs](#org77c133c)
-6.  [Using with GitHub Actions](#org0ac8643)
-7.  [Why This Action](#org077669e)
-    1.  [Outputs](#orgd321dbc)
-8.  [Development](#org319cab5)
-9.  [License](#orgbee70d6)
-
-
-<a id="org1801821"></a>
-
-# About
+# asv-perch
 
 [![CI](https://github.com/HaoZeke/asv-perch/actions/workflows/ci.yml/badge.svg)](https://github.com/HaoZeke/asv-perch/actions/workflows/ci.yml)
-[![Docs](https://github.com/HaoZeke/asv-perch/actions/workflows/ci_docs.yml/badge.svg)](https://asv-perch.rgoswami.me)
+[![Docs](https://github.com/HaoZeke/asv-perch/actions/workflows/docs.yml/badge.svg)](https://asv-perch.rgoswami.me)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![GitHub](https://img.shields.io/badge/GitHub-HaoZeke%2Fasv--perch-blue?logo=github)](https://github.com/HaoZeke/asv-perch)
-<!-- [[[cog
-import pathlib
-import sys
-import cog
-root = pathlib.Path("package.json").resolve().parent
-sys.path.insert(0, str(root / "scripts"))
-from project_version import read_version, readme_badge
-version = read_version(root / "package.json")
-cog.outl(readme_badge(version))
-]]] -->
 [![Version](https://img.shields.io/badge/version-1.3.0-blue)](https://github.com/HaoZeke/asv-perch/releases/tag/v1.3.0)
-<!-- [[[end]]] -->
 
 A GitHub Action that posts ASV benchmark comparison results as PR comments with
 Mann-Whitney U statistical significance testing, rich GFM formatting, and
 multi-way comparison support. Built on [asv-spyglass](https://github.com/airspeed-velocity/asv_spyglass).
 
-****Docs:**** [asv-perch.rgoswami.me](https://asv-perch.rgoswami.me) · ****Source:**** [HaoZeke/asv-perch](https://github.com/HaoZeke/asv-perch) · pin `@v1` in workflows.
+The [manual](https://asv-perch.rgoswami.me) has tutorials, guides and the reference. Pin `@v1` in workflows.
 
 The action can run benchmarks and post results in one step, or work as a pure
 presentation layer with pre-existing result files. Either way, it never manages
-your build environment &#x2013; use conda, pixi, virtualenv, nix, Docker, GPU
+your build environment: use conda, pixi, virtualenv, nix, Docker, GPU
 runners, or whatever you need.
 
 <p align="center">
@@ -60,312 +30,177 @@ runners, or whatever you need.
 | <img src="https://raw.githubusercontent.com/HaoZeke/asv-perch/main/docs/images/pr-comment-many.jpg" alt="Multi-way compare PR comment" width="440" /> | <img src="https://raw.githubusercontent.com/HaoZeke/asv-perch/main/docs/images/tachyon-compare.jpg" alt="asv-tachyon Compare view" width="440" /> |
 | `compare-many` contenders in one comment | Explore/Compare on the published site |
 
-Pair with [asv-tachyon](https://github.com/HaoZeke/asv_tachyon) for the local/published dashboard (Overview · Compare · Inventory) and [asv-spyglass](https://github.com/airspeed-velocity/asv_spyglass) for the CLI that powers both.
+Pair with [asv-tachyon](https://github.com/HaoZeke/asv_tachyon) for the local/published dashboard (Overview, Compare, Inventory) and [asv-spyglass](https://github.com/airspeed-velocity/asv_spyglass) for the CLI that powers both.
 
+## Quick Start (Pull Requests)
 
-<a id="org07cbdd7"></a>
+Two workflows of this repository do the whole job, for pull requests from forks too.
+The first one benchmarks the base and the head of a pull request on one runner:
 
-# Quick Start (Two-Way)
+```yaml
+name: Benchmark PR
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    uses: HaoZeke/asv-perch/.github/workflows/benchmark.yml@<commit> # v1.4.0
+    with:
+      pixi: bench   # an environment of pixi with asv
+      # build: pip install asv .   # or shell commands that build and install a commit
+```
 
-    - uses: HaoZeke/asv-perch@v1
-      with:
-        github-token: ${{ secrets.GITHUB_TOKEN }}
-        results-path: results/
-        metadata-file: results/metadata.txt
+The second one posts the comparison. It has write access, and runs no code of the pull request:
 
+```yaml
+name: Comment benchmark results
+on:
+  workflow_run:
+    workflows: [Benchmark PR]
+    types: [completed]
+permissions: {}
+jobs:
+  comment:
+    permissions:
+      actions: read
+      issues: write
+      pull-requests: write
+    uses: HaoZeke/asv-perch/.github/workflows/comment.yml@<commit> # v1.4.0
+```
 
-<a id="orgb8f1e7d"></a>
+The other sections call the action itself, in a job of your own.
 
-# Quick Start (Multi-Way)
+## Quick Start (Two-Way)
 
-    - uses: HaoZeke/asv-perch@v1
-      with:
-        github-token: ${{ secrets.GITHUB_TOKEN }}
-        results-path: results/
-        comparison-mode: compare-many
-        baseline-sha: ${{ env.BASELINE_SHA }}
-        contender-shas: '${{ env.OPT_SHA }}, ${{ env.DEBUG_SHA }}'
-        contender-labels: 'optimized, debug'
+```yaml
+- uses: HaoZeke/asv-perch@v1
+  with:
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+    results-path: results/
+    metadata-file: results/metadata.txt
+```
 
+## Quick Start (Multi-Way)
 
-<a id="org21bcb1c"></a>
+```yaml
+- uses: HaoZeke/asv-perch@v1
+  with:
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+    results-path: results/
+    comparison-mode: compare-many
+    baseline-sha: ${{ env.BASELINE_SHA }}
+    contender-shas: '${{ env.OPT_SHA }}, ${{ env.DEBUG_SHA }}'
+    contender-labels: 'optimized, debug'
+```
 
-# Quick Start (Full Pipeline &#x2013; Single Job)
+## Quick Start (Full Pipeline, Single Job)
 
 Run benchmarks and compare in one step. The action handles git checkout
 (`preserve-paths`), environment activation (`run-prefix` or `setup`), and
 the ASV invocation automatically.
 
-    - uses: prefix-dev/setup-pixi@v0.8.10
-      with:
-        activate-environment: true
-    - uses: HaoZeke/asv-perch@v1
-      with:
-        github-token: ${{ secrets.GITHUB_TOKEN }}
-        results-path: .asv/results/
-        init-command: pixi run bash -c "pip install asv && asv machine --yes"
-        preserve-paths: benchmarks/, asv.conf.json
-        benchmark-command: >-
-          asv run -E "existing:$(which python)"
-          --set-commit-hash {sha} --record-samples --quick
-        baseline: |
-          label: main
-          sha: ${{ github.event.pull_request.base.sha }}
-          setup: >-
-            pixi run bash -c "meson setup bbdir
-            --prefix=$CONDA_PREFIX --libdir=lib
-            --buildtype release --wipe 2>/dev/null
-            || meson setup bbdir --prefix=$CONDA_PREFIX
-            --libdir=lib --buildtype release" &&
-            pixi run meson install -C bbdir
-          run-prefix: pixi run
-        contenders: |
-          - label: pr
-            sha: ${{ github.event.pull_request.head.sha }}
-            setup: >-
-              pixi run bash -c "meson setup bbdir
-              --prefix=$CONDA_PREFIX --libdir=lib
-              --buildtype release --wipe 2>/dev/null
-              || meson setup bbdir --prefix=$CONDA_PREFIX
-              --libdir=lib --buildtype release" &&
-              pixi run meson install -C bbdir
-            run-prefix: pixi run
-        label-before: main
-        label-after: pr
+```yaml
+- uses: prefix-dev/setup-pixi@v0.8.10
+  with:
+    activate-environment: true
+- uses: HaoZeke/asv-perch@v1
+  with:
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+    results-path: .asv/results/
+    init-command: pixi run bash -c "pip install asv && asv machine --yes"
+    preserve-paths: benchmarks/, asv.conf.json
+    benchmark-command: >-
+      asv run -E "existing:$(which python)"
+      --set-commit-hash {sha} --record-samples --quick
+    baseline: |
+      label: main
+      sha: ${{ github.event.pull_request.base.sha }}
+      setup: >-
+        pixi run bash -c "meson setup bbdir
+        --prefix=$CONDA_PREFIX --libdir=lib
+        --buildtype release --wipe 2>/dev/null
+        || meson setup bbdir --prefix=$CONDA_PREFIX
+        --libdir=lib --buildtype release" &&
+        pixi run meson install -C bbdir
+      run-prefix: pixi run
+    contenders: |
+      - label: pr
+        sha: ${{ github.event.pull_request.head.sha }}
+        setup: >-
+          pixi run bash -c "meson setup bbdir
+          --prefix=$CONDA_PREFIX --libdir=lib
+          --buildtype release --wipe 2>/dev/null
+          || meson setup bbdir --prefix=$CONDA_PREFIX
+          --libdir=lib --buildtype release" &&
+          pixi run meson install -C bbdir
+        run-prefix: pixi run
+    label-before: main
+    label-after: pr
+```
 
 For pure Python projects with `run-prefix` only (no build step):
 
-    - uses: HaoZeke/asv-perch@v1
-      with:
-        github-token: ${{ secrets.GITHUB_TOKEN }}
-        results-path: .asv/results/
-        baseline: |
-          label: main
-          sha: ${{ env.BASE_SHA }}
-          run-prefix: pixi run -e bench
-        contenders: |
-          - label: pr
-            sha: ${{ env.PR_SHA }}
-            run-prefix: pixi run -e bench
+```yaml
+- uses: HaoZeke/asv-perch@v1
+  with:
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+    results-path: .asv/results/
+    baseline: |
+      label: main
+      sha: ${{ env.BASE_SHA }}
+      run-prefix: pixi run -e bench
+    contenders: |
+      - label: pr
+        sha: ${{ env.PR_SHA }}
+        run-prefix: pixi run -e bench
+```
 
+## Essential Inputs
 
-<a id="org77c133c"></a>
-
-# Essential Inputs
-
-<table border="2" cellspacing="0" cellpadding="6" rules="groups" frame="hsides">
-
-
-<colgroup>
-<col  class="org-left" />
-
-<col  class="org-left" />
-
-<col  class="org-left" />
-
-<col  class="org-left" />
-</colgroup>
-<thead>
-<tr>
-<th scope="col" class="org-left">Input</th>
-<th scope="col" class="org-left">Required</th>
-<th scope="col" class="org-left">Default</th>
-<th scope="col" class="org-left">Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td class="org-left"><code>github-token</code></td>
-<td class="org-left">conditional</td>
-<td class="org-left"><code>${{ github.token }}</code></td>
-<td class="org-left">Token for comments and auto-draft. Not required for <code>comment-mode: artifact</code></td>
-</tr>
-
-<tr>
-<td class="org-left"><code>results-path</code></td>
-<td class="org-left">conditional</td>
-<td class="org-left">--</td>
-<td class="org-left">Path to ASV results dir (not needed with <code>comparison-text-file</code>)</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>comparison-text-file</code></td>
-<td class="org-left">no</td>
-<td class="org-left">--</td>
-<td class="org-left">Pre-computed comparison output (skips asv-spyglass)</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>comparison-mode</code></td>
-<td class="org-left">no</td>
-<td class="org-left"><code>compare</code></td>
-<td class="org-left"><code>compare</code> (two-way) or <code>compare-many</code> (multi-way)</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>base-sha</code> / <code>pr-sha</code></td>
-<td class="org-left">conditional</td>
-<td class="org-left">--</td>
-<td class="org-left">SHAs for <code>compare</code> mode</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>base-file</code> / <code>pr-file</code></td>
-<td class="org-left">conditional</td>
-<td class="org-left">--</td>
-<td class="org-left">Direct file paths for <code>compare</code> mode</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>baseline-sha</code></td>
-<td class="org-left">conditional</td>
-<td class="org-left">--</td>
-<td class="org-left">SHA for <code>compare-many</code> baseline</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>contender-shas</code></td>
-<td class="org-left">conditional</td>
-<td class="org-left">--</td>
-<td class="org-left">Comma-separated SHAs for <code>compare-many</code> contenders</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>baseline-file</code></td>
-<td class="org-left">conditional</td>
-<td class="org-left">--</td>
-<td class="org-left">Direct path to baseline result JSON</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>contender-files</code></td>
-<td class="org-left">conditional</td>
-<td class="org-left">--</td>
-<td class="org-left">Comma-separated direct paths to contender JSONs</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>contender-labels</code></td>
-<td class="org-left">no</td>
-<td class="org-left">--</td>
-<td class="org-left">Comma-separated labels for contenders</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>baseline</code></td>
-<td class="org-left">no</td>
-<td class="org-left">--</td>
-<td class="org-left">YAML config for baseline (label, sha, run-prefix/setup)</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>contenders</code></td>
-<td class="org-left">no</td>
-<td class="org-left">--</td>
-<td class="org-left">YAML list of contenders (label, sha, run-prefix/setup)</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>benchmark-command</code></td>
-<td class="org-left">no</td>
-<td class="org-left"><code>asv run --record-samples {sha}^!</code></td>
-<td class="org-left">Shell command template; <code>{sha}</code> replaced in all fields</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>init-command</code></td>
-<td class="org-left">no</td>
-<td class="org-left">--</td>
-<td class="org-left">One-time setup before benchmarks (e.g. <code>asv machine --yes</code>)</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>preserve-paths</code></td>
-<td class="org-left">no</td>
-<td class="org-left">--</td>
-<td class="org-left">Paths to preserve across git checkouts (e.g. <code>benchmarks/, asv.conf.json</code>)</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>asv-spyglass-args</code></td>
-<td class="org-left">no</td>
-<td class="org-left">--</td>
-<td class="org-left">Extra flags for asv-spyglass CLI</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>regression-threshold</code></td>
-<td class="org-left">no</td>
-<td class="org-left"><code>10</code></td>
-<td class="org-left">Ratio for critical regression</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>auto-draft-on-regression</code></td>
-<td class="org-left">no</td>
-<td class="org-left"><code>false</code></td>
-<td class="org-left">Convert PR to draft on regression</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>env-diff</code></td>
-<td class="org-left">no</td>
-<td class="org-left"><code>true</code></td>
-<td class="org-left">Append <code>## Environment inventory</code> from result JSON (pure TS)</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>comment-mode</code></td>
-<td class="org-left">no</td>
-<td class="org-left"><code>comment</code></td>
-<td class="org-left"><code>comment</code> posts a PR comment (needs a token). <code>artifact</code> writes markdown, sets <code>comment-body-path</code>, and does not call the GitHub API</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>post-comment</code></td>
-<td class="org-left">no</td>
-<td class="org-left"><code>true</code></td>
-<td class="org-left">Post/update PR comment. Ignored when <code>comment-mode</code> is <code>artifact</code></td>
-</tr>
-
-<tr>
-<td class="org-left"><code>upload-comment-artifact</code></td>
-<td class="org-left">no</td>
-<td class="org-left"><code>false</code></td>
-<td class="org-left">Write comment markdown and upload as workflow artifact</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>comment-artifact-name</code></td>
-<td class="org-left">no</td>
-<td class="org-left"><code>asv-perch-comment</code></td>
-<td class="org-left">Artifact name when uploading</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>comment-artifact-path</code></td>
-<td class="org-left">no</td>
-<td class="org-left"><code>asv-perch-comment.md</code></td>
-<td class="org-left">Path for prepared comment body</td>
-</tr>
-</tbody>
-</table>
+| Input                      | Required    | Default                            | Description                                                                                                                          |
+|----------------------------|-------------|------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
+| `github-token`             | conditional | `${{ github.token }}`              | Token for comments and auto-draft. Not required for `comment-mode: artifact`                                                         |
+| `results-path`             | conditional | -                                  | Path to ASV results dir (not needed with `comparison-text-file`)                                                                     |
+| `comparison-text-file`     | no          | -                                  | Pre-computed comparison output (skips asv-spyglass)                                                                                  |
+| `comparison-mode`          | no          | `compare`                          | `compare` (two-way) or `compare-many` (multi-way)                                                                                    |
+| `base-sha` / `pr-sha`      | conditional | -                                  | SHAs for `compare` mode                                                                                                              |
+| `base-file` / `pr-file`    | conditional | -                                  | Direct file paths for `compare` mode                                                                                                 |
+| `baseline-sha`             | conditional | -                                  | SHA for `compare-many` baseline                                                                                                      |
+| `contender-shas`           | conditional | -                                  | Comma-separated SHAs for `compare-many` contenders                                                                                   |
+| `baseline-file`            | conditional | -                                  | Direct path to baseline result JSON                                                                                                  |
+| `contender-files`          | conditional | -                                  | Comma-separated direct paths to contender JSONs                                                                                      |
+| `contender-labels`         | no          | -                                  | Comma-separated labels for contenders                                                                                                |
+| `baseline`                 | no          | -                                  | YAML config for baseline (label, sha, run-prefix/setup)                                                                              |
+| `contenders`               | no          | -                                  | YAML list of contenders (label, sha, run-prefix/setup)                                                                               |
+| `benchmark-command`        | no          | `asv run --record-samples {sha}^!` | Shell command template; `{sha}` replaced in all fields                                                                               |
+| `init-command`             | no          | -                                  | One-time setup before benchmarks (e.g. `asv machine --yes`)                                                                          |
+| `preserve-paths`           | no          | -                                  | Paths to preserve across git checkouts (e.g. `benchmarks/, asv.conf.json`)                                                           |
+| `asv-spyglass-args`        | no          | -                                  | Extra flags for asv-spyglass CLI                                                                                                     |
+| `regression-threshold`     | no          | `10`                               | Ratio for critical regression                                                                                                        |
+| `auto-draft-on-regression` | no          | `false`                            | Convert PR to draft on regression                                                                                                    |
+| `env-diff`                 | no          | `true`                             | Append `## Environment inventory` from result JSON (pure TS)                                                                         |
+| `comment-mode`             | no          | `comment`                          | `comment` posts a PR comment (needs a token). `artifact` writes markdown, sets `comment-body-path`, and does not call the GitHub API |
+| `post-comment`             | no          | `true`                             | Post/update PR comment. Ignored when `comment-mode` is `artifact`                                                                    |
+| `upload-comment-artifact`  | no          | `false`                            | Write comment markdown and upload as workflow artifact                                                                               |
+| `comment-artifact-name`    | no          | `asv-perch-comment`                | Artifact name when uploading                                                                                                         |
+| `comment-artifact-path`    | no          | `asv-perch-comment.md`             | Path for prepared comment body                                                                                                       |
 
 See [full documentation](https://asv-perch.rgoswami.me) for all
 inputs, outputs, and configuration details.
 
-
-<a id="org0ac8643"></a>
-
-# Using with GitHub Actions
+## Using with GitHub Actions
 
 Minimal compare + comment:
 
-    - uses: HaoZeke/asv-perch@v1
-      with:
-        github-token: ${{ secrets.GITHUB_TOKEN }}
-        results-path: results/
-        metadata-file: results/metadata.txt
+```yaml
+- uses: HaoZeke/asv-perch@v1
+  with:
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+    results-path: results/
+    metadata-file: results/metadata.txt
+```
 
 Token-less artifact mode (`comment-mode: artifact`) writes the comparison
 markdown and does not need a token. The `pull_request` job uploads it with
@@ -374,149 +209,110 @@ markdown and does not need a token. The `pull_request` job uploads it with
 and posts the comment. `post-comment` / `upload-comment-artifact` still work
 when `comment-mode` stays `comment`.
 
-    # .github/workflows/asv-perch-compare.yml
-    name: ASV Perch compare
-    on:
-      pull_request:
-    permissions:
-      contents: read
-      actions: write
-    jobs:
-      compare:
-        runs-on: ubuntu-latest
-        steps:
-          - uses: HaoZeke/asv-perch@v1
-            id: perch
-            with:
-              comment-mode: artifact
-              github-token: ''
-              results-path: results/
-              metadata-file: results/metadata.txt
-          - uses: actions/upload-artifact@v7.0.2
-            with:
-              name: ${{ steps.perch.outputs.comment-artifact-name }}
-              path: ${{ steps.perch.outputs.comment-body-path }}
+```yaml
+# .github/workflows/asv-perch-compare.yml
+name: ASV Perch compare
+on:
+  pull_request:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: HaoZeke/asv-perch@v1
+        id: perch
+        with:
+          comment-mode: artifact
+          github-token: ''
+          results-path: results/
+          metadata-file: results/metadata.txt
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ steps.perch.outputs.comment-artifact-name }}
+          path: ${{ steps.perch.outputs.comment-body-path }}
+```
 
-    # .github/workflows/asv-perch-comment.yml
-    name: ASV Perch comment
-    on:
-      workflow_run:
-        workflows: ["ASV Perch compare"]
-        types: [completed]
-    permissions:
-      actions: read
-      pull-requests: write
-      issues: write
-    jobs:
-      comment:
-        if: >-
-          github.event.workflow_run.event == 'pull_request' &&
-          github.event.workflow_run.conclusion == 'success'
-        runs-on: ubuntu-latest
-        steps:
-          - uses: actions/download-artifact@v8.0.2
-            with:
-              name: asv-perch-comment
-              path: asv-perch-comment
-              run-id: ${{ github.event.workflow_run.id }}
-              github-token: ${{ secrets.GITHUB_TOKEN }}
-          - name: Post comparison comment
-            env:
-              GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-              HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-            run: |
-              pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls" --paginate \
-                --jq ".[] | select(.head.sha==\"${HEAD_SHA}\") | .number" | head -n 1)"
-              gh pr comment "$pr" --body-file asv-perch-comment/asv-perch-comment.md
+```yaml
+# .github/workflows/asv-perch-comment.yml
+name: ASV Perch comment
+on:
+  workflow_run:
+    workflows: ["ASV Perch compare"]
+    types: [completed]
+permissions:
+  actions: read
+  pull-requests: write
+  issues: write
+jobs:
+  comment:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: asv-perch-comment
+          path: asv-perch-comment
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Post comparison comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls" --paginate \
+            --jq ".[] | select(.head.sha==\"${HEAD_SHA}\") | .number" | head -n 1)"
+          gh pr comment "$pr" --body-file asv-perch-comment/asv-perch-comment.md
+```
 
 CI recipe context for ASV itself: [asv#1448](https://github.com/airspeed-velocity/asv/issues/1448),
 [asv#796](https://github.com/airspeed-velocity/asv/issues/796). Full
 workflow patterns: [Using with GitHub Actions](https://asv-perch.rgoswami.me/howto/github_actions.html).
 
+## Why This Action
 
-<a id="org077669e"></a>
+- **Statistical rigor:** Mann-Whitney U test + 99% confidence intervals via ASV,
+  not naive ratio comparison
+- **Environment freedom:** The action never touches your build system. Run ASV in
+  conda, pixi, nix, Docker, GPU runners, whatever you need
+- **Multi-way comparison:** Compare a baseline against multiple build configs or
+  environments in a single table
 
-# Why This Action
+See [the full comparison](https://asv-perch.rgoswami.me/explanation/why_this_action.html) with CodSpeed, benchmark-action, and inline scripts.
 
--   **Statistical rigor:** Mann-Whitney U test + 99% confidence intervals via ASV,
-    not naive ratio comparison
--   **Environment freedom:** The action never touches your build system. Run ASV in
-    conda, pixi, nix, Docker, GPU runners &#x2013; whatever you need
--   **Multi-way comparison:** Compare a baseline against multiple build configs or
-    environments in a single table
+### Outputs
 
-See [the
-full comparison](https://asv-perch.rgoswami.me/explanation/why_this_action.html) with CodSpeed, benchmark-action, and inline scripts.
+| Output                  | Description                                                                             |
+|-------------------------|-----------------------------------------------------------------------------------------|
+| `comparison`            | Raw asv-spyglass comparison output                                                      |
+| `regression-detected`   | `'true'` or `'false'`                                                                   |
+| `comment-id`            | ID of created/updated comment                                                           |
+| `pr-number`             | Number of the associated PR                                                             |
+| `comment-body-path`     | Path to markdown when `comment-mode` is `artifact` or `upload-comment-artifact` is true |
+| `comment-artifact-name` | Artifact name when upload succeeds                                                      |
 
-
-<a id="orgd321dbc"></a>
-
-## Outputs
-
-<table border="2" cellspacing="0" cellpadding="6" rules="groups" frame="hsides">
-
-
-<colgroup>
-<col  class="org-left" />
-
-<col  class="org-left" />
-</colgroup>
-<thead>
-<tr>
-<th scope="col" class="org-left">Output</th>
-<th scope="col" class="org-left">Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td class="org-left"><code>comparison</code></td>
-<td class="org-left">Raw asv-spyglass comparison output</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>regression-detected</code></td>
-<td class="org-left"><code>'true'</code> or <code>'false'</code></td>
-</tr>
-
-<tr>
-<td class="org-left"><code>comment-id</code></td>
-<td class="org-left">ID of created/updated comment</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>pr-number</code></td>
-<td class="org-left">Number of the associated PR</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>comment-body-path</code></td>
-<td class="org-left">Path to markdown when <code>comment-mode</code> is <code>artifact</code> or <code>upload-comment-artifact</code> is true</td>
-</tr>
-
-<tr>
-<td class="org-left"><code>comment-artifact-name</code></td>
-<td class="org-left">Artifact name when upload succeeds</td>
-</tr>
-</tbody>
-</table>
-
-
-<a id="org319cab5"></a>
-
-# Development
+## Development
 
 Built with [bun](https://bun.sh) and TypeScript.
 
-    bun install
-    bun run build      # tsc + vite
-    bun run test       # vitest
-    bun run lint       # eslint
-    bun run typecheck  # tsc --noEmit
+```bash
+bun install
+bun run build      # tsc + vite
+bun run test       # vitest
+bun run lint       # eslint
+bun run typecheck  # tsc --noEmit
+```
 
+- `src/`: the parser of the comparison, the comment renderer and the action itself
+- `dist/`: the bundle that GitHub runs, which `bun run build` writes and which is committed
+- `test/`: the test suite and its fixtures
+- `docs/orgmode/`: the sources of the manual, which `pixi run -e docs docbld` builds
 
-<a id="orgbee70d6"></a>
+Releases follow the [shared guide](https://github.com/stackhands/.github/blob/main/RELEASING.md).
 
-# License
+## License
 
 MIT
-
