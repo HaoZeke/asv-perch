@@ -1,12 +1,6 @@
 #+TITLE: Using with GitHub Actions
 #+AUTHOR: [[https://rgoswami.me][Rohit Goswami]]
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-=========================
-Using with GitHub Actions
-=========================
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 How to wire asv-perch into GitHub Actions, including marketplace use,
 fork-safe commenting, and token-less artifact hand-off.
@@ -46,17 +40,65 @@ Related tools in the same stack:
 - [[https://github.com/airspeed-velocity/asv_spyglass][asv-spyglass]] -- Mann-Whitney aware =compare= / =compare-many= / =env-diff=
 - [[https://github.com/HaoZeke/asv_tachyon][asv-tachyon]] -- local/published dashboard (Overview · Compare · Inventory)
 
-* Typical split: benchmark job + commenter job
+* Benchmark a pull request and post the comparison
 
-Fork PRs cannot post comments with write =GITHUB_TOKEN= from the fork context.
-The recommended pattern is:
+A pull request from a fork gets no token that can write a comment. So the job has two parts, and each of them is a reusable workflow of this repository.
 
-1. =pull_request= workflow: run benchmarks, upload result artifacts
-2. =workflow_run= (or a same-repo job with write perms): download artifacts,
-   run asv-perch, post the PR comment
+The first one benchmarks the base and the head of the pull request on one runner, with the suite of the pull request:
 
-See [[file:../explanation/fork_security.org][Fork Security]] for the threat
-model and a full skeleton.
+#+begin_src yaml
+name: Benchmark PR
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    uses: HaoZeke/asv-perch/.github/workflows/benchmark.yml@<commit> # v1.4.0
+    with:
+      pixi: bench
+#+end_src
+
+| Input     | Default                    | What it is                                                                                   |
+|-----------+----------------------------+----------------------------------------------------------------------------------------------|
+| =pixi=    | none                       | Environment of pixi with asv and what the benchmarks import                                  |
+| =build=   | none                       | Shell commands that build and install each of the two commits                                |
+| =keep=    | none                       | Files that both commits take from the pull request, besides =benchmarks/= and =asv.conf.json= |
+| =options= | =--record-samples --quick= | Options of =asv run=                                                                         |
+| =runner=  | =ubuntu-latest=            | Label of the runner                                                                          |
+
+Without =pixi=, the commands in =build= have to put =asv= and =python= on the =PATH=.
+
+The second one posts the comparison, and starts when the first one ends:
+
+#+begin_src yaml
+name: Comment benchmark results
+on:
+  workflow_run:
+    workflows: [Benchmark PR]
+    types: [completed]
+permissions: {}
+jobs:
+  comment:
+    permissions:
+      actions: read
+      issues: write
+      pull-requests: write
+    uses: HaoZeke/asv-perch/.github/workflows/comment.yml@<commit> # v1.4.0
+#+end_src
+
+| Input                  | Default         | What it is                                               |
+|------------------------+-----------------+----------------------------------------------------------|
+| =regression-threshold= | =10=            | Ratio above which a benchmark is a critical regression   |
+| =draft=                | =true=          | Make a pull request with a critical regression a draft   |
+| =after-failure=        | =false=         | Comment on a failed run too, if it has the artifact      |
+| =dashboard-url=        | none            | Address of the published results                         |
+| =runner-info=          | =ubuntu-latest= | Name of the runner in the comment                        |
+
+GitHub reads a workflow with the trigger =workflow_run= from the default branch, so the second one works after it is merged.
+A benchmark job of your own fits too. It uploads the artifact =benchmark-results= with the output of =asv-spyglass compare= in =comparison.txt=.
+[[file:../explanation/fork_security.org][Fork Security]] says why the two parts are apart.
 
 * Token-less comment body (artifact hand-off)
 

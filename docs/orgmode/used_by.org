@@ -1,12 +1,6 @@
 #+TITLE: Used By
 #+AUTHOR: [[https://rgoswami.me][Rohit Goswami]]
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-=======
-Used By
-=======
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 Projects using =asv-perch= for benchmark CI.
 

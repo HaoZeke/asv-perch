@@ -1,12 +1,6 @@
 #+TITLE: Configuration
 #+AUTHOR: [[https://rgoswami.me][Rohit Goswami]]
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-=============
-Configuration
-=============
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 * Inputs
 
@@ -395,6 +389,9 @@ same effect (checked before running asv-spyglass in =compare= mode).
   =asv compare= JSON, =regression-detected= follows each record's verdict.
   A slower verdict counts even when its ratio is under
   =regression-threshold=. Default: ='false'=, which keeps the threshold check.
+
+- =comparison-path= :: Also write the raw comparison to this file.
+  A later job passes it as =comparison-text-file=. Default: none.
 
 - =latex-table= :: When ='true'= and =asv compare= accepts =--format=latex=,
   write the booktabs table to =latex-table-path= and set the

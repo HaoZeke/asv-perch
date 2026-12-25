@@ -1,12 +1,6 @@
 #+TITLE: How ASV Works
 #+AUTHOR: [[https://rgoswami.me][Rohit Goswami]]
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-=============
-How ASV Works
-=============
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 How the ASV -> asv-spyglass -> action pipeline works, and why ASV is suitable
 for C++, GPU, and Fortran projects.

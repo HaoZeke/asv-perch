@@ -1,8 +1,0 @@
-# asv-perch
-
-> GitHub Action and tooling for Airspeed Velocity (ASV) benchmark tracking and static publishing.
-
-## Docs
-
-- [Documentation home](https://asv-perch.rgoswami.me/)
-- [GitHub repository](https://github.com/HaoZeke/asv-perch)

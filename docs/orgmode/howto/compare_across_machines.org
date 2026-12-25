@@ -1,12 +1,6 @@
 #+TITLE: Compare Across Machines
 #+AUTHOR: [[https://rgoswami.me][Rohit Goswami]]
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-=======================
-Compare Across Machines
-=======================
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 How to compare benchmark results from different runners or machines.
 

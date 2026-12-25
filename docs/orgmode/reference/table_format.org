@@ -1,12 +1,6 @@
 #+TITLE: Table Format Reference
 #+AUTHOR: [[https://rgoswami.me][Rohit Goswami]]
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-======================
-Table Format Reference
-======================
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 This page documents the asv-spyglass output formats that the action parses.
 

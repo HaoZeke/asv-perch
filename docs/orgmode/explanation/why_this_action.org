@@ -1,12 +1,6 @@
 #+TITLE: Why This Action
 #+AUTHOR: [[https://rgoswami.me][Rohit Goswami]]
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-================
-Why This Action
-================
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 A neutral comparison of this action with alternatives for benchmark PR comments.
 

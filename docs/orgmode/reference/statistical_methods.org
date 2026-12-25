@@ -1,12 +1,6 @@
 #+TITLE: Statistical Methods
 #+AUTHOR: [[https://rgoswami.me][Rohit Goswami]]
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-====================
-Statistical Methods
-====================
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 This page documents the statistical methods used by ASV and asv-spyglass to
 determine benchmark significance.

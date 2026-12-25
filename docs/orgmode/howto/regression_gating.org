@@ -1,12 +1,6 @@
 #+TITLE: Regression Gating
 #+AUTHOR: [[https://rgoswami.me][Rohit Goswami]]
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-==================
-Regression Gating
-==================
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 How to fail CI or convert PRs to draft when benchmark regressions are detected.
 

@@ -1,12 +1,6 @@
 #+TITLE: Getting Started
 #+AUTHOR: [[https://rgoswami.me][Rohit Goswami]]
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-===============
-Getting Started
-===============
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 In this tutorial you will add two workflow files to a GitHub repository and
 get a formatted benchmark comparison table posted on every pull request.

@@ -3,28 +3,15 @@ name = "asv-perch"
 channels = ["conda-forge"]
 platforms = ["linux-64"]
 
-[feature.docs]
-platforms = ["linux-64"]
-
 [feature.docs.dependencies]
-emacs = ">=30.2,<31"
-sphinx = ">=8.2.3,<9"
+emacs = ">=30"
+python = ">=3.12"
 
 [feature.docs.pypi-dependencies]
-shibuya = ">=2026.1.9, <2027"
-sphinx-sitemap = ">=2.9.0, <3"
+meerkat-stats = { git = "https://github.com/TurtleTech-ehf/meerkat", tag = "v0.10.0", extras = ["site"] }
 
-[feature.docs.tasks.mkrst]
-cmd = "emacs --batch --load export.el"
-cwd = "docs"
-description = "Export org files to RST via Emacs ox-rst"
-
-[feature.docs.tasks.sphinxbld]
-cmd = "sphinx-build docs/source/ docs/build"
-depends-on = [{ task = "mkrst", environment = "docs" }]
-
-[feature.docs.tasks.docbld]
-depends-on = ["mkrst", "sphinxbld"]
+[feature.docs.tasks]
+docbld = "sphinx-build -W --keep-going docs/source docs/build"
 
 [environments]
-docs = { features = ["docs"], solve-group = "default" }
+docs = { features = ["docs"], no-default-feature = true }

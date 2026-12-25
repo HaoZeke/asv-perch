@@ -1,12 +1,6 @@
 #+TITLE: Pre-computed Output
 #+AUTHOR: [[https://rgoswami.me][Rohit Goswami]]
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-===================
-Pre-computed Output
-===================
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 How to use =comparison-text-file= to skip running asv-spyglass in the action.
 

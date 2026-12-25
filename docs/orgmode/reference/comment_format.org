@@ -1,12 +1,6 @@
 #+TITLE: Comment Format
 #+AUTHOR: [[https://rgoswami.me][Rohit Goswami]]
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-==============
-Comment Format
-==============
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 This page describes the structure and appearance of the PR comment that the
 action posts.

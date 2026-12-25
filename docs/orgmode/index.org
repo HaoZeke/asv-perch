@@ -1,14 +1,6 @@
 #+TITLE: ASV Perch
 #+AUTHOR: [[https://rgoswami.me][Rohit Goswami]]
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-===========================
-ASV Perch
-===========================
-
-:Author: `Rohit Goswami <https://rgoswami.me>`_
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 A GitHub Action that posts formatted ASV benchmark comparison results as PR
 comments with statistical significance testing, emoji indicators, and
@@ -19,17 +11,11 @@ environments. Run ASV in whatever environment you need (conda, pixi,
 virtualenv, Docker, bare metal GPU runners) and hand the result files to the
 action.
 
+#+caption: PR comment with regressions, improvements, and summary counts
+#+attr_rst: :alt asv-perch PR comment
+[[file:../images/pr-comment.jpg]]
+
 #+begin_export rst
-
-.. image:: ../images/pr-comment.jpg
-   :alt: asv-perch PR comment
-   :width: 100%
-   :align: center
-
-.. raw:: html
-
-   <p style="text-align:center;opacity:0.75"><em>PR comment with regressions, improvements, and summary counts</em></p>
-
 .. list-table::
 
    * - .. image:: ../images/pr-comment-many.jpg

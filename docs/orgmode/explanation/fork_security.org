@@ -1,12 +1,6 @@
 #+TITLE: Fork Security
 #+AUTHOR: [[https://rgoswami.me][Rohit Goswami]]
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-=============
-Fork Security
-=============
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 Why the action uses the =workflow_run= pattern for fork pull requests, and
 the security implications.
@@ -86,20 +80,8 @@ untrusted benchmark execution from the trusted comment posting.
 
 * Recommended Workflow Structure
 
-#+begin_src yaml
-# .github/workflows/bench_pr.yml -- runs on pull_request (fork context)
-on:
-  pull_request:
-    branches: [main]
-# Runs benchmarks, uploads artifact. No write access needed.
+Two reusable workflows of this repository have this structure.
+=benchmark.yml= runs on =pull_request=, in the context of the fork. It benchmarks both commits and uploads the results.
+=comment.yml= runs on =workflow_run=, in the context of the base repository. It takes the commit from the event, copies only regular files below 1 MiB out of the artifact, and posts the comment.
 
-# .github/workflows/ci_bench_commenter.yml -- runs on workflow_run (base context)
-on:
-  workflow_run:
-    workflows: ["Benchmark PR"]
-    types: [completed]
-# Downloads artifact, posts comment. Write access available.
-#+end_src
-
-See the [[file:../tutorials/asv_getting_started.org][Getting Started]] tutorial
-for a complete example.
+[[file:../howto/github_actions.org][Using with GitHub Actions]] has the two callers.
